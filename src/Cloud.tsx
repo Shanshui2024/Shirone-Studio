@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BookMarked, Check, CircleAlert, Cloud, ExternalLink, GitBranch, HardDrive, LockKeyhole, LogIn, LogOut, Moon, RefreshCw, Search, Smartphone, Sun } from 'lucide-react'
+import { ArrowLeft, BookMarked, Check, CircleAlert, Cloud, ExternalLink, GitBranch,
+  HardDrive, LockKeyhole, LogIn, LogOut, Moon, RefreshCw, Search,
+  Smartphone, Sun } from './icons'
 import { api, post, setSource, setWorkspaceId, writing, type GitHubSession, type LanRole, type LaunchSession, type Session, type Source, type Workspace } from './api'
 import { HostPair, PhonePair } from './Lan'
 import './cloud.css'
@@ -60,14 +62,14 @@ function SourcePicker({github,select}:{github:boolean;select:(source:Source)=>vo
           <span className="source-icon"><HardDrive size={23}/></span>
           <strong>本地内容库</strong>
           <span>编辑这台电脑上的文件，保存到本地。需要发布时，再通过 Git 提交和推送。</span>
-          <span className="source-enter">打开本地工作台<ArrowRight size={16}/></span>
+          <span className="source-enter">打开本地工作台</span>
         </button>
         <button className="source-option" aria-label="GitHub 仓库" aria-expanded={github?undefined:setup}
           aria-controls={github?undefined:'source-setup'} onClick={()=>github?select('github'):setSetup(!setup)}>
           <span className="source-icon"><GitBranch size={23}/></span>
           <strong>GitHub 仓库</strong>
           <span>登录 GitHub 并选择仓库与分支。保存、上传和删除会直接提交到该分支。</span>
-          <span className="source-enter">{github?'连接 GitHub':setup?'收起配置说明':'未配置 · 查看开启方式'}<ArrowRight size={16}/></span>
+          <span className="source-enter">{github?'连接 GitHub':setup?'收起配置说明':'查看配置方法'}</span>
         </button>
       </div>
       {!github && <section className="source-setup" id="source-setup" hidden={!setup}>
@@ -183,7 +185,7 @@ function WorkspacePicker({session,connect,cancel,logout,leaving}:{
         </form>
         <div className="cloud-results">
           {repos.map(item=><button key={item.fullName} disabled={locked} aria-pressed={repo===item} className="cloud-repo" onClick={()=>choose(item)}>
-            <BookMarked size={19}/><span><strong>{item.fullName}</strong><small>{item.private?'私有':'公开'} · {item.writable?'可写':'只读'}</small></span>
+            <BookMarked size={19}/><span><strong>{item.fullName}</strong><small>{item.private?'私有':'公开'}，{item.writable?'可写':'只读'}</small></span>
             {repo===item && <Check size={18}/>}
           </button>)}
           {!reading && !repoError && !repos.length && <p className="cloud-empty">{query?'没有匹配的仓库，试试其他名称。':'没有可访问的仓库，请检查 GitHub 授权后刷新。'}</p>}
@@ -205,7 +207,7 @@ function WorkspacePicker({session,connect,cancel,logout,leaving}:{
           <p>{repo.writable?'保存、上传和删除都会直接提交到所选分支。':'当前仓库只有读取权限，可以查看内容和预览文章。'}</p>
           {error && <Failure text={error}/>}
         </>}
-        <button className="btn primary" onClick={open} disabled={!repo||!branch||loading||locked}>{opening?'正在连接…':'打开工作台'}<ArrowRight size={16}/></button>
+        <button className="btn primary" onClick={open} disabled={!repo||!branch||loading||locked}>{opening?'正在连接…':'打开工作台'}</button>
       </section>
     </div>
   </main>
@@ -341,6 +343,6 @@ export function CloudNotice() {
   const {workspace} = cloud
   return <div className="cloud-notice">
     <Cloud size={16}/><span><bdi>{workspace.fullName}</bdi> / <strong><bdi>{workspace.branch}</bdi></strong></span>
-    <span>{workspace.writable?'保存、上传和删除将直接提交到此分支。':'只读模式 · 当前分支不可修改。'}</span>
+    <span>{workspace.writable?'保存、上传和删除将直接提交到此分支。':'当前分支为只读。'}</span>
   </div>
 }

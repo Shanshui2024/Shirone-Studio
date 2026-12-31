@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ImagePlus, Plus, Trash2, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
+import { ArrowDown, ArrowUp, Check, ChevronLeft, Picture, Trash2,
+  X } from './icons'
 import type { Field, Item } from '../server/data-schema.mjs'
 import { MediaPanel } from './Resources'
 import { useConfirm } from './Confirm'
@@ -14,6 +15,7 @@ export function defaults(fields:Field[]):Item {
 }
 
 type Inputs = {
+  kind?: string
   fields:Field[]
   item:Item
   update:(value:Item)=>void
@@ -21,7 +23,15 @@ type Inputs = {
   readOnly:boolean
 }
 
-function InputsGrid({fields,item,update,pick,readOnly}:Inputs) {
+function autoFavicon(value:string) {
+  try {
+    const url = new URL(value)
+    if (!/^https?:$/.test(url.protocol)) return ''
+    return `https://icons.duckduckgo.com/ip3/${url.hostname}.ico`
+  } catch { return '' }
+}
+
+function InputsGrid({kind,fields,item,update,pick,readOnly}:Inputs) {
   function change(key:string, value:unknown) {
     const next = {...item}
     if (value===undefined) delete next[key]
@@ -53,9 +63,9 @@ function InputsGrid({fields,item,update,pick,readOnly}:Inputs) {
         const noun = f.item || f.label
         return <section className="entity-group" key={f.key}>
           <div className="entity-group-head">
-            <strong>{f.label}{!group && ` · ${entries.length}`}</strong>
+            <strong>{f.label}{!group && `（${entries.length}）`}</strong>
             {!readOnly && (!group || !entries.length) && <button type="button" className="btn"
-              onClick={()=>put([...entries,defaults(f.fields!)])}><Plus size={14}/>添加{noun}</button>}
+              onClick={()=>put([...entries,defaults(f.fields!)])}>添加{noun}</button>}
           </div>
           {entries.map((entry,i)=><div className="entity-sub" key={i}>
             {!readOnly && <div className="entity-group-head">
@@ -69,7 +79,7 @@ function InputsGrid({fields,item,update,pick,readOnly}:Inputs) {
                   onClick={()=>put(entries.filter((_,n)=>n!==i))}><Trash2 size={15}/></button>
               </div>
             </div>}
-            <InputsGrid fields={f.fields!} item={entry} pick={pick} readOnly={readOnly}
+            <InputsGrid kind={kind} fields={f.fields!} item={entry} pick={pick} readOnly={readOnly}
               update={next=>put(entries.map((value,n)=>n===i?next:value))}/>
           </div>)}
         </section>
@@ -90,8 +100,14 @@ function InputsGrid({fields,item,update,pick,readOnly}:Inputs) {
         : <div className="with-action">
           <input {...input} value={text} list={selection?'entity-categories':undefined}
             placeholder={f.placeholder || (selection?'输入或选择分类':f.type==='image'?'图片路径或网址':f.type==='url'?'网址或站内路径':undefined)}
-            onChange={event=>setText(event.target.value)}/>
-          {f.type==='image' && !readOnly && <button type="button" title={`选择${f.label}`} className="btn" onClick={()=>pick(setText)}><ImagePlus size={16}/></button>}
+            onChange={event=>setText(event.target.value)}
+            onBlur={event=>{
+              if (kind==='friends' && f.key==='siteurl' && !item.imgurl) {
+                const icon = autoFavicon(event.currentTarget.value)
+                if (icon) change('imgurl',icon)
+              }
+            }}/>
+          {f.type==='image' && !readOnly && <button type="button" title={`选择${f.label}`} className="btn" onClick={()=>pick(setText)}><Picture size={16}/></button>}
         </div>}
       </div>
     })}
@@ -112,6 +128,9 @@ function StringList({field,value,update}:{field:Field;value:unknown;update:(list
 }
 
 type FormProps = {
+  kind?: string
+  dialog:RefObject<HTMLDialogElement|null>
+  open:boolean
   title:string
   fields:Field[]
   initial:Item
@@ -122,19 +141,19 @@ type FormProps = {
   changed:(dirty:boolean)=>void
   readOnly:boolean
 }
-export function DataForm({title,fields,initial,categories,apply,close,notify,changed,readOnly}:FormProps) {
+export function DataForm({dialog,open,kind,title,fields,initial,categories,apply,close,notify,changed,readOnly}:FormProps) {
   const confirm = useConfirm()
-  const dialog = useRef<HTMLDialogElement>(null)
   const [draft,setDraft] = useState(initial)
   const [error,setError] = useState('')
   const [picker,setPicker] = useState<{apply:(url:string)=>void}>()
   const dirty = JSON.stringify(draft)!==JSON.stringify(initial)
   useEffect(()=>changed(dirty),[dirty,changed])
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    if (!open) return
     const modal = dialog.current!
     modal.showModal()
     return ()=>modal.close()
-  },[])
+  },[dialog,open])
   async function leave() {
     if (picker) {setPicker(undefined);return}
     if (!dirty || await confirm({
@@ -143,10 +162,10 @@ export function DataForm({title,fields,initial,categories,apply,close,notify,cha
       cancel:'继续编辑',accept:'放弃修改',
     })) close()
   }
-  return <dialog className="entity-dialog" ref={dialog} aria-label={title}
+  return <dialog inert={!open} aria-hidden={!open} className="entity-dialog" ref={dialog} aria-label={title}
     onCancel={event=>{event.preventDefault();leave()}}>
     {picker && <section className="entity-media">
-      <button type="button" className="btn" onClick={()=>setPicker(undefined)}><ChevronLeft size={16}/>返回表单</button>
+      <button type="button" className="btn" onClick={()=>setPicker(undefined)}><ChevronLeft size={16} style={{transform:'scaleX(-1)'}} trigger="none"/>返回表单</button>
       <MediaPanel notify={notify} onPick={url=>{picker.apply(url);setPicker(undefined)}}/>
     </section>}
     <form hidden={!!picker} onSubmit={event=>{
@@ -158,7 +177,7 @@ export function DataForm({title,fields,initial,categories,apply,close,notify,cha
       <div className="entity-body">
         <datalist id="entity-categories">{categories.map(option=><option key={option.key} value={option.key}>{option.label}</option>)}</datalist>
         <fieldset disabled={readOnly}>
-          <InputsGrid fields={fields} item={draft} readOnly={readOnly} update={item=>{setError('');setDraft(item)}}
+          <InputsGrid kind={kind} fields={fields} item={draft} readOnly={readOnly} update={item=>{setError('');setDraft(item)}}
             pick={apply=>setPicker({apply})}/>
         </fieldset>
       </div>

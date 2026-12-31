@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { BookOpenText, Braces, CircleAlert, Compass, Eye, EyeOff, FileCog, FolderGit2, Gamepad2,
-  History, Link2, LoaderCircle, MessagesSquare, MonitorSmartphone, Music2, Tv, type LucideIcon } from 'lucide-react'
+import { BookOpenText, Braces, CircleAlert, Compass, Eye, EyeOff, FileCog,
+  FolderGit2, Gamepad2, History, Link2, LoaderCircle, MessagesSquare, MonitorSmartphone,
+  Music2, Tv, type StudioIcon } from './icons'
 import { api, post, writing } from './api'
 import { useCloud } from './Cloud'
 import { useConfirm } from './Confirm'
 import './page-switch.css'
 
 export type PageState = { kind:string; enabled:boolean; revision:string|null }
-export const pageIcons:Record<string,LucideIcon> = {
+export const pageIcons:Record<string,StudioIcon> = {
   friends:Link2, projects:FolderGit2, devices:MonitorSmartphone, games:Gamepad2, skills:Braces,
   timeline:History, compass:Compass, anime:Tv, music:Music2, series:BookOpenText, moments:MessagesSquare,
 }
@@ -51,7 +52,7 @@ export function usePageSwitch(notify:(message:string)=>void, update:(next:PageSt
       message:<>重新构建后，{effect}本次只保存开关。</>,
       details:<div className="confirm-file"><FileCog size={18}/><div>
         <strong>config/{kind}.yaml</strong>
-        <small>{cloud?<>提交到 <bdi>{cloud.workspace.fullName}</bdi> · <bdi>{cloud.workspace.branch}</bdi></>:'写入本地内容库'}</small>
+        <small>{cloud?<>提交到 <bdi>{cloud.workspace.fullName}</bdi> 的 <bdi>{cloud.workspace.branch}</bdi></>:'写入本地内容库'}</small>
       </div></div>,
       accept:cloud?`${action}并提交`:`确认${action}`,
     })) return
