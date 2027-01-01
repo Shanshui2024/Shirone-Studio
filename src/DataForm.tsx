@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ImagePlus, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronLeft, FolderOpen, ImagePlus, Plus, Trash2, X } from 'lucide-react'
 import type { Field, Item } from '../server/data-schema.mjs'
+import { ChoiceSelect } from './ChoiceSelect'
 import { MediaPanel } from './Resources'
 import { useConfirm } from './Confirm'
 
@@ -15,13 +16,14 @@ export function defaults(fields:Field[]):Item {
 
 type Inputs = {
   fields:Field[]
+  categories:FormProps['categories']
   item:Item
   update:(value:Item)=>void
   pick:(set:(url:string)=>void)=>void
   readOnly:boolean
 }
 
-function InputsGrid({fields,item,update,pick,readOnly}:Inputs) {
+function InputsGrid({fields,categories,item,update,pick,readOnly}:Inputs) {
   function change(key:string, value:unknown) {
     const next = {...item}
     if (value===undefined) delete next[key]
@@ -69,27 +71,30 @@ function InputsGrid({fields,item,update,pick,readOnly}:Inputs) {
                   onClick={()=>put(entries.filter((_,n)=>n!==i))}><Trash2 size={15}/></button>
               </div>
             </div>}
-            <InputsGrid fields={f.fields!} item={entry} pick={pick} readOnly={readOnly}
+            <InputsGrid fields={f.fields!} categories={categories} item={entry} pick={pick} readOnly={readOnly}
               update={next=>put(entries.map((value,n)=>n===i?next:value))}/>
           </div>)}
         </section>
       }
       const wide = ['textarea','tags','lines'].includes(f.type)
       const list = f.type==='tags' || f.type==='lines'
-      const selection = f.type==='category'
       return <div key={f.key} className={'entity-control'+(wide?' wide':'')}>
         <span>{f.label}{f.required && !list && <b aria-hidden="true"> *</b>}</span>
-        {f.type==='select' ? <select {...input} value={text} onChange={event=>set(event.target.value)}>
-          {(!text || !Object.hasOwn(f.options!,text)) && <option value={text}>{text||'请选择'}</option>}
-          {Object.entries(f.options!).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-        </select>
+        {f.type==='select' ? <ChoiceSelect label={f.label} value={text} onChange={set}
+          options={Object.entries(f.options!).map(([value,label])=>({value,label}))}/>
+        : f.type==='category' ? <ChoiceSelect label={f.label} value={text} onChange={setText}
+          icon={FolderOpen} allowCreate placeholder="选择或新建分类"
+          options={[
+            ...(!f.required?[{value:'',label:'未分类'}]:[]),
+            ...categories.map(({key,label})=>({value:key,label,detail:key===label?undefined:key})),
+          ]}/>
         : f.type==='number' ? <input {...input} type="number" min={f.min} max={f.max} step={f.step||'any'}
           value={text} onChange={event=>set(event.target.value===''?undefined:event.target.valueAsNumber)}/>
         : list ? <StringList field={f} value={val} update={set}/>
         : f.type==='textarea' ? <textarea {...input} rows={3} value={text} onChange={event=>setText(event.target.value)}/>
         : <div className="with-action">
-          <input {...input} value={text} list={selection?'entity-categories':undefined}
-            placeholder={f.placeholder || (selection?'输入或选择分类':f.type==='image'?'图片路径或网址':f.type==='url'?'网址或站内路径':undefined)}
+          <input {...input} value={text}
+            placeholder={f.placeholder || (f.type==='image'?'图片路径或网址':f.type==='url'?'网址或站内路径':undefined)}
             onChange={event=>setText(event.target.value)}/>
           {f.type==='image' && !readOnly && <button type="button" title={`选择${f.label}`} className="btn" onClick={()=>pick(setText)}><ImagePlus size={16}/></button>}
         </div>}
@@ -156,9 +161,8 @@ export function DataForm({title,fields,initial,categories,apply,close,notify,cha
     }}>
       <header><h2>{title}</h2><button className="icon-button" type="button" aria-label="关闭表单" onClick={leave}><X size={18}/></button></header>
       <div className="entity-body">
-        <datalist id="entity-categories">{categories.map(option=><option key={option.key} value={option.key}>{option.label}</option>)}</datalist>
         <fieldset disabled={readOnly}>
-          <InputsGrid fields={fields} item={draft} readOnly={readOnly} update={item=>{setError('');setDraft(item)}}
+          <InputsGrid fields={fields} categories={categories} item={draft} readOnly={readOnly} update={item=>{setError('');setDraft(item)}}
             pick={apply=>setPicker({apply})}/>
         </fieldset>
       </div>

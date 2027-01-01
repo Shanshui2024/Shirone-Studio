@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { ArrowUpRight, BookOpenText, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
+import { ArrowUpRight, BookOpenText, CalendarDays, ChevronLeft, ChevronRight,
   CircleAlert, FilePenLine, FileText, Images, LockKeyhole, MessagesSquare, NotebookPen,
   PanelsTopLeft, Plus, RefreshCw, X } from 'lucide-react'
 import { dateInZone, names, titleOf, type Entry, type Kind, type Library, type Page } from './api'
+import { ChoiceSelect } from './ChoiceSelect'
 import './overview.css'
 
 type Props = {
@@ -68,12 +69,9 @@ function Trend({ today, data, filter, update }: {
   return <section className="ov-box ov-trend" aria-label="发文趋势">
     <div className="ov-heading">
       <h2>发文趋势</h2>
-      <div className="ov-period">
-        <select aria-label="发文趋势时间范围" value={period} onChange={event => { setYear(event.target.value); update('') }}>
-          <option value="">近 12 个月</option>
-          {data.years.map(item => <option value={item} key={item}>{item} 年</option>)}
-        </select><ChevronDown size={13}/>
-      </div>
+      <ChoiceSelect className="ov-period" label="发文趋势时间范围" searchLabel="搜索年份" value={period}
+        options={[{value:'',label:'近 12 个月'}, ...data.years.map(value => ({value,label:`${value} 年`}))]}
+        onChange={value => { setYear(value); update('') }}/>
     </div>
     <div className="ov-total"><strong>{total}</strong> 篇 <span>按发布日期，不含草稿</span></div>
     <div className="ov-chart" role="group" aria-label="按月份筛选文章">

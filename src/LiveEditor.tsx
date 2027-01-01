@@ -39,9 +39,11 @@ function insert(view:EditorView,before:string,after:string,example:string) {
   }
   const text=view.state.sliceDoc(from,to) || example
   const anchor=from+before.length
-  view.dispatch({changes:{from,to,insert:before+text+after}, selection:{anchor,head:anchor+text.length},
-    scrollIntoView:true,userEvent:'input'})
+  // When returning from a menu, expose the editable block immediately. CodeMirror's
+  // delayed focus effect would otherwise leave the selection inside a preview widget.
   view.focus()
+  view.dispatch({changes:{from,to,insert:before+text+after}, selection:{anchor,head:anchor+text.length},
+    effects:liveFocus.of(true),scrollIntoView:true,userEvent:'input'})
   return true
 }
 

@@ -60,7 +60,7 @@ body:has(.entity-dialog[open]) {overflow:hidden}
 .entity-control,.entity-group {display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0;align-content:start}
 .entity-control>span,.entity-check,.entity-group-head strong {font-size:13px;font-weight:550}
 .entity-control b {color:var(--red);font-weight:500}
-.entity-control :is(input,textarea,select) {width:100%;font-size:13px;line-height:1.65}
+.entity-control :is(input,textarea) {width:100%;font-size:13px;line-height:1.65}
 .entity-control textarea {min-height:74px;resize:vertical}
 .entity-control .btn {height:39px}
 .entity-check {gap:7px;width:fit-content;cursor:pointer}

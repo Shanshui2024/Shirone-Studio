@@ -2,6 +2,7 @@ import { CloudNotice, useCloud } from './Cloud';
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ChevronRight, CircleUserRound, Copy, Globe, ImagePlus, Images, Info, Megaphone, MessagesSquare, Navigation, PanelsTopLeft, Plus, Save, Search, Trash2, Upload, X } from 'lucide-react';
 import { api, imageUrl } from './api';
+import { ChoiceSelect } from './ChoiceSelect';
 import { PageSwitch, pageIcons, pageNames, usePageSwitch, type PageState } from './PageSwitch';
 import './resources.css';
 
@@ -256,9 +257,9 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
       {icons.map((icon,index)=><div className="rs-favicon" key={index}>
         {imageField(`图标地址 ${index+1}`,icon.src,src=>edit(index,{src}),true)}
         <div className="rs-icon-options">
-          <select aria-label={`图标主题 ${index+1}`} value={icon.theme ?? ''} onChange={e=>edit(index,{theme:e.target.value as Favicon['theme']})}>
-            <option value="">通用</option><option value="light">浅色</option><option value="dark">深色</option>
-          </select>
+          <ChoiceSelect label={`图标主题 ${index+1}`} value={icon.theme ?? ''}
+            options={[{value:'',label:'通用'},{value:'light',label:'浅色'},{value:'dark',label:'深色'}]}
+            onChange={value=>edit(index,{theme:value as Favicon['theme']})}/>
           <input aria-label={`图标尺寸 ${index+1}`} value={icon.sizes ?? ''} placeholder="尺寸（可选）如 32x32" onChange={e=>edit(index,{sizes:e.target.value})}/>
           {!readOnly && <button title="移除图标" aria-label={`移除图标 ${index+1}`} type="button" className="icon-button" onClick={()=>change(item,{favicon:icons.filter((_,i)=>i!==index)})}><Trash2 size={16}/></button>}
         </div>

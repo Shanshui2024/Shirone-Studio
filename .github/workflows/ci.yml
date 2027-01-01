@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: 构建与测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run build
+      - run: npm test
+      - name: 浏览器测试
+        env:
+          BROWSER_CHANNEL: chrome
+        run: |
+          npm run test:browser
+          npm run test:live
+          npm run test:preview
+          npm run test:data
+          npm run test:cloud
+          npm run test:hybrid
+
+  tag:
+    name: 发布版本 tag
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 递增版本号并打 tag
+        run: |
+          set -euo pipefail
+
+          # 仅文档或工作流改动不发版
+          if [ "$(git rev-list --count HEAD)" -gt 1 ]; then
+            if ! git diff --name-only HEAD~1 HEAD | grep -qE \
+              '^(src/|server/|public/)|^(package(-lock)?\.json|index\.html|vite\.config\.mjs|tsconfig\.json|Dockerfile|compose\.yaml)$'; then
+              echo '没有影响运行时的改动，跳过打 tag。'
+              exit 0
+            fi
+          fi
+
+          # 同一提交已有版本 tag 时跳过，避免重复发版
+          if git tag --points-at HEAD | grep -q '^v[0-9]'; then
+            echo '当前提交已有版本 tag，跳过。'
+            exit 0
+          fi
+
+          latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)
+          if [ -z "$latest" ]; then
+            next='v0.1.0'
+          else
+            version=${latest#v}
+            major=$((10#${version%%.*}))
+            rest=${version#*.}
+            minor=$((10#${rest%%.*}))
+            patch=$((10#${rest#*.}))
+            next="v${major}.${minor}.$((patch + 1))"
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$next" -m "Release $next"
+          git push origin "$next"
+          echo "已发布 $next"

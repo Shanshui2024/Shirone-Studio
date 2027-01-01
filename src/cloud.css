@@ -38,7 +38,6 @@
 .cloud-branch h2 {font-size:17px;gap:9px}
 .cloud-branch h2 svg {color:var(--blue)}
 .cloud-branch p {font-size:13px}
-.cloud-branch select {width:100%}
 .cloud-branch .btn.primary {min-height:40px}
 .cloud-notice {gap:5px 9px;flex-wrap:wrap;font-size:13px;line-height:1.7;color:var(--blue);border:1px solid color-mix(in srgb,var(--blue) 10%,var(--line));background:var(--soft);padding:10px 14px;border-radius:10px;margin-bottom:19px;overflow-wrap:anywhere}
 .cloud-notice span:last-child {color:var(--muted)}

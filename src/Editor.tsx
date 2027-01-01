@@ -7,7 +7,7 @@ import type {EditorState} from '@codemirror/state'
 import { type Entry, type Kind, type Library, names, post, titleOf } from './api'
 import { MediaPanel } from './Resources'
 import { CategoryField } from './CategoryField'
-import { AttributeSelect } from './AttributeSelect'
+import { ChoiceSelect } from './ChoiceSelect'
 import type {LiveActions} from './LiveEditor'
 import './editor.css'
 
@@ -159,10 +159,9 @@ export function Editor({entry,library,kind,fromOverview,close,onDirty,notify,onS
           <div className="formats" hidden={readOnly}>
             {tools.map(([label,Icon,before,after,text])=><button key={label} className="icon-button" type="button" title={label} onMouseDown={e=>e.preventDefault()} onClick={()=>insert(before,after,text)}><Icon size={16}/></button>)}
             <button className="icon-button" type="button" title="插入图片" onClick={()=>selectImage('body')}><ImagePlus size={16}/></button>
-            <div className="snippet-tool" title="插入组件">
-              <Blocks size={16}/><span>组件</span>
-              <select aria-label="插入组件" value="" onChange={e=>{
-                const snippet=snippets.find(([name])=>name===e.target.value)
+            <ChoiceSelect className="snippet-tool" label="插入组件" searchLabel="搜索组件" icon={Blocks} value="" placeholder="组件"
+              options={snippets.map(([label])=>({value:label,label}))} onChange={value=>{
+                const snippet=snippets.find(([name])=>name===value)
                 if (!snippet) return
                 const start=field.current?.selectionStart ?? cursor.current.start
                 const end=field.current?.selectionEnd ?? cursor.current.end
@@ -170,11 +169,7 @@ export function Editor({entry,library,kind,fromOverview,close,onDirty,notify,onS
                 const prefix=!before || before.endsWith('\n\n')?'':before.endsWith('\n')?'\n':'\n\n'
                 const suffix=!after || after.startsWith('\n\n')?'':after.startsWith('\n')?'\n':'\n\n'
                 insert(prefix+snippet[1],snippet[2]+suffix,snippet[3])
-              }}>
-                <option value="" disabled>插入组件</option>
-                {snippets.map(([label])=><option key={label}>{label}</option>)}
-              </select>
-            </div>
+              }}/>
           </div>
           <div className="modes">{modes.map(([i,label,Icon])=>
             <button type="button" key={label} title={label} aria-label={label} aria-pressed={mode===i} onClick={()=>changeMode(i)}><Icon size={15}/><span>{label}</span></button>)}</div>
@@ -224,7 +219,7 @@ export function Editor({entry,library,kind,fromOverview,close,onDirty,notify,onS
         {kind==='posts'&&<>
           <label>封面<div className="with-action"><input value={read('image')} placeholder="图片地址" onChange={e=>update('image',e.target.value)}/>
             <button className="btn" title="选择封面" type="button" onClick={()=>selectImage('cover')}><ImagePlus size={16}/></button></div></label>
-          <AttributeSelect label="所属系列" icon={LibraryBig} value={read('series').trim()}
+          <ChoiceSelect showLabel label="所属系列" icon={LibraryBig} value={read('series').trim()}
             options={[{value:'',label:'不属于系列'},...series.map(s=>({value:s.slug,label:s.title,detail:s.slug}))]}
             onChange={value=>{
               update('series',value)
@@ -253,7 +248,7 @@ export function Editor({entry,library,kind,fromOverview,close,onDirty,notify,onS
         </>}
         {kind==='series'&&<>
           <small>这里的正文显示在系列详情页顶部。要收录文章，请在文章属性中选择「所属系列」。</small>
-          <AttributeSelect label="系列状态" icon={CircleDot} value={read('status')||'ongoing'}
+          <ChoiceSelect showLabel label="系列状态" icon={CircleDot} value={read('status')||'ongoing'}
             options={[{value:'ongoing',label:'连载中'},{value:'completed',label:'已完结'}]} onChange={value=>update('status',value)}/>
           <CategoryField label="默认分类" options={cat} value={read('defaultCategory')} onChange={v=>update('defaultCategory',v)}/>
         </>}

@@ -23,6 +23,14 @@ function summary(item:Item) {
   const text = item.desc || item.summary || item.specs || item.description || item.blurb
   return String(item.siteurl || item.artist || item.date || text || item.source || item.key || item.category || '')
 }
+function categoryChoices(rows:Row[], configured:NonNullable<Document['categories']>) {
+  const labels = new Map(configured.map(({key,label})=>[key,label]))
+  for (const {value} of rows) {
+    const key = value.category
+    if (typeof key==='string' && key.trim() && !labels.has(key)) labels.set(key,key)
+  }
+  return Array.from(labels,([key,label])=>({key,label}))
+}
 function badges(kind:string, item:Item, categories:Document['categories']) {
   const status = dataSchemas[kind].fields.find(field=>field.type==='select')
   const tags = item.tags || item.technologies || item.genres
@@ -225,7 +233,7 @@ export default function DataPanel({notify,onDirty,initialKind}:Props) {
         </div>}
       </div>
     </section>}
-    {editing && <DataForm title={(readOnly?'查看':adding?'新增':'编辑')+schema.noun} fields={schema.fields} categories={grouped}
+    {editing && <DataForm title={(readOnly?'查看':adding?'新增':'编辑')+schema.noun} fields={schema.fields} categories={categoryChoices(rows,grouped)}
       initial={editing.initial} readOnly={readOnly} notify={notify} close={close} apply={apply} changed={setFormDirty}/>}
   </section>
 }

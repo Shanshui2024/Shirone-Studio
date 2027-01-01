@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { ArrowLeft, ArrowRight, BookMarked, Check, CircleAlert, Cloud, ExternalLink, GitBranch, HardDrive, LockKeyhole, LogIn, LogOut, Moon, RefreshCw, Search, Smartphone, Sun } from 'lucide-react'
 import { api, post, setSource, setWorkspaceId, writing, type GitHubSession, type LanRole, type LaunchSession, type Session, type Source, type Workspace } from './api'
 import { HostPair, PhonePair } from './Lan'
+import { ChoiceSelect } from './ChoiceSelect'
 import './cloud.css'
 
 type Repo = {fullName:string; defaultBranch:string; private:boolean; writable:boolean}
@@ -196,10 +197,10 @@ function WorkspacePicker({session,connect,cancel,logout,leaving}:{
         <h2><GitBranch size={18}/>选择分支</h2>
         {!repo ? <p>选中仓库后，将在这里显示可用的分支。</p> : <>
           <strong>{repo.fullName}</strong>
-          <select disabled={locked||loading} aria-label="选择分支" value={branch} onChange={e=>{setBranch(e.target.value);setError('')}}>
-            <option value="" disabled>{loading?'正在读取分支…':branches.length?'请选择分支':'没有可用的分支'}</option>
-            {branches.map(name=><option key={name} value={name}>{name}{name===repo.defaultBranch?'（默认）':''}</option>)}
-          </select>
+          <ChoiceSelect label="选择分支" searchLabel="搜索分支" value={branch} disabled={locked||loading||!branches.length}
+            placeholder={loading?'正在读取分支…':branches.length?'请选择分支':'没有可用的分支'}
+            options={branches.map(value=>({value,label:value===repo.defaultBranch?`${value}（默认）`:value}))}
+            onChange={value=>{setBranch(value);setError('')}}/>
           {moreBranches && !branchError && <button className="cloud-link" disabled={locked||loading} onClick={()=>setBranchPage(n=>n+1)}>加载更多分支</button>}
           {branchError && <Failure text={branchError} retry={()=>setRetry(n=>n+1)}/>}
           <p>{repo.writable?'保存、上传和删除都会直接提交到所选分支。':'当前仓库只有读取权限，可以查看内容和预览文章。'}</p>

@@ -1,23 +1,23 @@
-.attribute-select { display:grid; gap:6px; min-width:0; grid-template-columns:minmax(0,1fr) }
-.attribute-trigger,.attribute-menu button { -webkit-tap-highlight-color:transparent }
-.attribute-menu button:active,.attribute-trigger:active { background:var(--soft) }
-.attribute-trigger {
+.choice-field { display:grid; gap:6px; min-width:0; grid-template-columns:minmax(0,1fr) }
+.choice-trigger,.choice-menu button { -webkit-tap-highlight-color:transparent }
+.choice-menu button:active,.choice-trigger:enabled:active { background:var(--soft) }
+.choice-trigger {
   display:flex; align-items:center; gap:9px; min-height:39px; min-width:0; padding:8px 10px;
   border:1px solid var(--line); border-radius:9px; color:var(--ink); background:var(--paper);
   text-align:left; font-size:13px; line-height:1.5; transition:border-color .15s,background .15s;
 }
-.attribute-trigger span,.choice-row span { flex:1; min-width:0; overflow-wrap:anywhere; white-space:normal }
-.attribute-trigger svg { color:var(--muted); transition:transform .16s }
-.attribute-trigger[aria-expanded=true],.attribute-trigger:enabled:hover { border-color:var(--blue) }
-.attribute-trigger[aria-expanded=true] svg { color:var(--blue) }
-.attribute-trigger[aria-expanded=true] svg:last-child { transform:rotate(180deg) }
-body:has(.attribute-menu[open]) { overflow:hidden }
-.attribute-menu {
+.choice-trigger span,.choice-row span { flex:1; min-width:0; overflow-wrap:anywhere; white-space:normal }
+.choice-trigger svg { color:var(--muted); transition:transform .16s }
+.choice-trigger[aria-expanded=true],.choice-trigger:enabled:hover { border-color:var(--blue) }
+.choice-trigger[aria-expanded=true] svg { color:var(--blue) }
+.choice-trigger[aria-expanded=true] svg:last-child { transform:rotate(180deg) }
+body:has(.choice-menu[open]) { overflow:hidden }
+.choice-menu {
   position:fixed; inset:auto; margin:0; padding:0; max-width:none;
   color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:14px;
   box-shadow:0 12px 40px #0c1b4026,0 2px 7px #0c1b400a; overflow:hidden;
 }
-.attribute-menu::backdrop { background:transparent }
+.choice-menu::backdrop { background:transparent }
 .choice-panel { display:flex; flex-direction:column; max-height:inherit; padding:0 8px 8px; overflow:auto; overscroll-behavior:contain }
 .choice-panel header { display:flex; align-items:center; gap:8px; min-height:44px; padding:0 3px 0 9px }
 .choice-panel header svg { color:var(--blue) }
@@ -44,8 +44,8 @@ body:has(.attribute-menu[open]) { overflow:hidden }
 @media(hover:hover) {
   .choice-row[aria-selected=false]:hover,.choice-create:hover { background:var(--bg) }
 }
-.attribute-menu.as-sheet { border:0; border-radius:20px 20px 0 0 }
-.attribute-menu.as-sheet::backdrop { background:#0a143e5e; backdrop-filter:blur(2px) }
+.choice-menu.as-sheet { border:0; border-radius:20px 20px 0 0 }
+.choice-menu.as-sheet::backdrop { background:#0a143e5e; backdrop-filter:blur(2px) }
 .as-sheet .choice-panel { padding:5px 14px max(14px,env(safe-area-inset-bottom)) }
 .as-sheet .choice-panel header { min-height:52px }
 .as-sheet .choice-panel header strong { font-size:16px }
@@ -54,11 +54,11 @@ body:has(.attribute-menu[open]) { overflow:hidden }
 .as-sheet .choice-row small { font-size:13px }
 .as-sheet .choice-search input { font-size:16px; min-height:43px }
 @media(pointer:coarse),(max-width:700px) {
-  .attribute-trigger { font-size:16px; min-height:46px }
+  .choice-trigger { font-size:16px; min-height:46px }
 }
 @keyframes choice-rise { from { transform:translateY(18px); opacity:0 } }
 @media(prefers-reduced-motion:no-preference) {
-  .attribute-menu[open] { animation:studio-fade .13s ease-out }
-  .attribute-menu.as-sheet[open] { animation:choice-rise .18s ease-out }
-  .attribute-menu.as-sheet[open]::backdrop { animation:studio-fade .16s ease-out }
+  .choice-menu[open] { animation:studio-fade .13s ease-out }
+  .choice-menu.as-sheet[open] { animation:choice-rise .18s ease-out }
+  .choice-menu.as-sheet[open]::backdrop { animation:studio-fade .16s ease-out }
 }

@@ -1,44 +1,51 @@
 import {useId, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {createPortal} from 'react-dom'
-import {Check, ChevronDown, Plus, Search, X, type LucideIcon} from 'lucide-react'
-import './attribute-select.css'
+import {Check, ChevronDown, ListFilter, Plus, Search, X, type LucideIcon} from 'lucide-react'
+import './choice-select.css'
 
 type Choice = {value:string; label:string; detail?:string}
-type Props = {
-  label:string; icon:LucideIcon; options:Choice[]; value:string
-  onChange:(value:string)=>void; allowCreate?:boolean
+type MenuProps = {
+  label:string; icon?:LucideIcon; options:Choice[]; value:string
+  onChange:(value:string)=>void; allowCreate?:boolean; searchLabel?:string
+}
+type Props = MenuProps & {
+  showLabel?:boolean; className?:string; placeholder?:string; disabled?:boolean
 }
 
-export function AttributeSelect({label,icon:Icon,options,value,onChange,allowCreate}:Props) {
+export function ChoiceSelect({label,icon:Icon,options,value,onChange,allowCreate,searchLabel,
+  showLabel,className='',placeholder='请选择',disabled}:Props) {
   const id=useId()
   const trigger=useRef<HTMLButtonElement>(null)
   const [open,setOpen]=useState(false)
   const current=options.find(item=>item.value===value)
-  const missing={label:`未找到：${value}`,value}
-  return <div className="attribute-select">
-    <label htmlFor={id}>{label}</label>
-    <button type="button" className="attribute-trigger" id={id} ref={trigger} aria-haspopup="dialog"
+  const missing=value && !current ? {label:allowCreate?value:`未找到：${value}`,value} : undefined
+  const control=<>
+    <button type="button" className={`choice-trigger ${className}`} id={id} ref={trigger}
+      disabled={disabled} aria-haspopup="dialog" aria-controls={open?id+'-menu':undefined}
       aria-expanded={open} aria-label={label} aria-describedby={id+'-value'}
       onClick={()=>setOpen(true)} onKeyDown={e=>{
         if (e.key==='ArrowDown' || e.key==='ArrowUp') { e.preventDefault();setOpen(true) }
       }}>
-      <Icon size={16}/><span id={id+'-value'}>{(current??missing).label}</span><ChevronDown size={16}/>
+      {Icon && <Icon size={16}/>}
+      <span id={id+'-value'}>{current?.label??missing?.label??placeholder}</span>
+      <ChevronDown size={16}/>
     </button>
-    {open && createPortal(<ChoiceMenu label={label} icon={Icon} anchor={trigger.current!}
-      options={current?options:[...options,missing]} value={value} allowCreate={allowCreate}
+    {open && createPortal(<ChoiceMenu label={label} searchLabel={searchLabel} icon={Icon} anchor={trigger.current!}
+      options={missing?[...options,missing]:options} value={value} allowCreate={allowCreate}
       close={()=>setOpen(false)} onChange={next=>{setOpen(false);if(next!==value) onChange(next)}}/>,document.body)}
-  </div>
+  </>
+  return showLabel ? <div className="choice-field"><label htmlFor={id}>{label}</label>{control}</div> : control
 }
 
-// The dialog is in the browser's top layer, outside the scrolling attributes panel.
-function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onChange}:Props & {
+// The top layer keeps the list above scrolling panels and other open dialogs.
+function ChoiceMenu({label,searchLabel=`搜索${label}`,icon:Icon=ListFilter,options,value,allowCreate,anchor,close,onChange}:MenuProps & {
   anchor:HTMLButtonElement; close:()=>void
 }) {
   const dialog=useRef<HTMLDialogElement>(null)
   const list=useRef<HTMLDivElement>(null)
   const input=useRef<HTMLInputElement>(null)
   const [query,setQuery]=useState('')
-  const [creating,setCreating]=useState(false)
+  const [creating,setCreating]=useState(!!allowCreate && !options.length)
   const search=options.length>5 || options.some(item=>item.detail)
   const needle=query.trim().toLowerCase()
   const visible=options.filter(item=>!needle || `${item.label} ${item.detail??''}`.toLowerCase().includes(needle))
@@ -59,7 +66,8 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
       const up=below<330 && above>below
       const full=sheet || Math.max(above,below)<210
       const w=full?width:Math.min(width-24,Math.max(rect.width,312))
-      const left=full?x:Math.max(x+12,Math.min(rect.right-w,x+width-w-12))
+      const align=rect.left+rect.width/2>x+width/2?rect.right-w:rect.left
+      const left=full?x:Math.max(x+12,Math.min(align,x+width-w-12))
       modal.classList.toggle('as-sheet',full)
       Object.assign(modal.style,{
         width:`${w}px`,left:`${left}px`,
@@ -70,8 +78,9 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
     }
     position()
     modal.showModal()
-    const selected=list.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')
-    selected?.focus({preventScroll:true})
+    const initial=list.current?.querySelector<HTMLButtonElement>('[aria-selected=true]') ??
+      list.current?.querySelector<HTMLButtonElement>('[role=option]')
+    initial?.focus({preventScroll:true})
     viewport?.addEventListener('resize',position)
     viewport?.addEventListener('scroll',position)
     window.addEventListener('resize',position)
@@ -79,8 +88,10 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
       viewport?.removeEventListener('resize',position)
       viewport?.removeEventListener('scroll',position)
       window.removeEventListener('resize',position)
-      modal.close()
-      anchor.focus({preventScroll:true})
+      if (modal.open) {
+        modal.close()
+        anchor.focus({preventScroll:true})
+      }
     }
   },[anchor])
   useLayoutEffect(()=>{
@@ -91,6 +102,11 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
     }
   },[creating,query])
 
+  function choose(next:string) {
+    // Release the modal focus trap before an action such as inserting a snippet refocuses the editor.
+    dialog.current?.close()
+    onChange(next)
+  }
   function keys(e:KeyboardEvent<HTMLDialogElement>){
     if(e.nativeEvent.isComposing) return
     if((e.ctrlKey || e.metaKey) && ['s','k'].includes(e.key.toLowerCase())){
@@ -100,8 +116,8 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
     }
     if(e.key==='Enter' && e.target===input.current){
       e.preventDefault()
-      if(creating) { if(query.trim()) onChange(query.trim()) }
-      else if(visible.length) onChange(visible[0].value)
+      if(creating) { if(query.trim()) choose(query.trim()) }
+      else if(visible.length) choose(visible[0].value)
       return
     }
     if(creating || !['ArrowDown','ArrowUp','Home','End'].includes(e.key)) return
@@ -114,8 +130,9 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
     items[next]?.focus()
   }
   const title=creating?'新建分类':label
-  return <dialog ref={dialog} className="attribute-menu" aria-label={title}
-    onKeyDown={keys} onCancel={e=>{e.preventDefault();close()}}
+  const back=()=>{setCreating(false);setQuery('')}
+  return <dialog ref={dialog} id={anchor.id+'-menu'} className="choice-menu" aria-label={title}
+    onKeyDown={keys} onCancel={e=>{e.preventDefault();e.stopPropagation();close()}}
     onPointerDown={e=>{startOnBackdrop.current=e.target===e.currentTarget}}
     onClick={e=>{if(startOnBackdrop.current && e.target===e.currentTarget) close()}}>
     <div className="choice-panel">
@@ -124,17 +141,17 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
       </header>
       {(creating || search) && <div className="choice-search">
         {!creating && <Search size={16}/>}
-        <input ref={input} aria-label={creating?'新分类名称':`搜索${label}`} autoComplete="off"
-          placeholder={creating?'输入新分类名称':`搜索${label}`} value={query} onChange={e=>setQuery(e.target.value)}/>
+        <input ref={input} aria-label={creating?'新分类名称':searchLabel} autoComplete="off"
+          placeholder={creating?'输入新分类名称':searchLabel} value={query} onChange={e=>setQuery(e.target.value)}/>
         {query && <button type="button" className="icon-button" aria-label="清空输入" onClick={()=>{setQuery('');input.current?.focus()}}><X size={15}/></button>}
       </div>}
       {creating ? <footer>
-        <button type="button" className="btn" onClick={()=>{setCreating(false);setQuery('')}}>返回</button>
-        <button type="button" className="btn primary" disabled={!query.trim()} onClick={()=>onChange(query.trim())}>使用分类</button>
+        <button type="button" className="btn" onClick={options.length?back:close}>{options.length?'返回':'取消'}</button>
+        <button type="button" className="btn primary" disabled={!query.trim()} onClick={()=>choose(query.trim())}>使用分类</button>
       </footer> : <>
         <div className="choice-list" role="listbox" aria-label={label} ref={list}>
           {visible.map(item=><button type="button" role="option" className="choice-row" key={item.value}
-            aria-selected={item.value===value} onClick={()=>onChange(item.value)}>
+            aria-selected={item.value===value} onClick={()=>choose(item.value)}>
             <span>{item.label}{item.detail && <small>{item.detail}</small>}</span>
             {item.value===value && <Check size={17} strokeWidth={2.4}/>}
           </button>)}

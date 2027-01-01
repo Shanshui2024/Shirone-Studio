@@ -1,4 +1,5 @@
 import { useCloud } from './Cloud'
+import { ChoiceSelect } from './ChoiceSelect'
 import { useEffect, useState, useRef } from 'react'
 import { ArrowDownWideNarrow, ChevronRight, FileSearch, Plus, Search, Pin, SlidersHorizontal, X, LockKeyhole } from 'lucide-react'
 import { names, postCategory, titleOf, type Kind, type Library, type Entry } from './api'
@@ -58,10 +59,9 @@ export function Collection({library,kind,open,create}:{library:Library,kind:Kind
             <input ref={search} aria-label={'搜索'+name} placeholder={'搜索'+name+'…'} value={query} onChange={e=>setQuery(e.target.value)}/>
             {query?<button onClick={()=>setQuery('')} aria-label="清空搜索"><X size={15}/></button>:<kbd>Ctrl K</kbd>}
           </div>
-          {kind==='posts' && <div className="category"><SlidersHorizontal size={15}/>
-            <select aria-label="筛选分类" value={category} onChange={e=>setCategory(e.target.value)}>
-              <option value="">全部分类</option>{categories.map(cat=><option key={cat}>{cat}</option>)}
-            </select></div>}
+          {kind==='posts' && <ChoiceSelect className="category" label="筛选分类" searchLabel="搜索分类" icon={SlidersHorizontal}
+            value={category} onChange={setCategory}
+            options={[{value:'',label:'全部分类'},...categories.map(value=>({value,label:value}))]}/>}
         </div>
       </div>
       <div className="data-grid column-names">
