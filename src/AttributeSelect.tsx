@@ -1,11 +1,12 @@
-import {useId, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react'
+import { usePresence } from './motion'
+import {useId, useLayoutEffect, useRef, useState, type RefObject, type KeyboardEvent} from 'react'
 import {createPortal} from 'react-dom'
-import {Check, ChevronDown, Plus, Search, X, type LucideIcon} from 'lucide-react'
+import { Check, ChevronDown, Pencil, Search, X, type StudioIcon } from './icons'
 import './attribute-select.css'
 
 type Choice = {value:string; label:string; detail?:string}
 type Props = {
-  label:string; icon:LucideIcon; options:Choice[]; value:string
+  label:string; icon:StudioIcon; options:Choice[]; value:string
   onChange:(value:string)=>void; allowCreate?:boolean
 }
 
@@ -13,6 +14,7 @@ export function AttributeSelect({label,icon:Icon,options,value,onChange,allowCre
   const id=useId()
   const trigger=useRef<HTMLButtonElement>(null)
   const [open,setOpen]=useState(false)
+  const menu=usePresence<HTMLDialogElement,boolean>(open || undefined)
   const current=options.find(item=>item.value===value)
   const missing={label:`未找到：${value}`,value}
   return <div className="attribute-select">
@@ -24,17 +26,16 @@ export function AttributeSelect({label,icon:Icon,options,value,onChange,allowCre
       }}>
       <Icon size={16}/><span id={id+'-value'}>{(current??missing).label}</span><ChevronDown size={16}/>
     </button>
-    {open && createPortal(<ChoiceMenu label={label} icon={Icon} anchor={trigger.current!}
+    {menu.item && createPortal(<ChoiceMenu dialog={menu.ref} open={open} key={menu.session} label={label} icon={Icon} anchor={trigger.current!}
       options={current?options:[...options,missing]} value={value} allowCreate={allowCreate}
       close={()=>setOpen(false)} onChange={next=>{setOpen(false);if(next!==value) onChange(next)}}/>,document.body)}
   </div>
 }
 
 // The dialog is in the browser's top layer, outside the scrolling attributes panel.
-function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onChange}:Props & {
-  anchor:HTMLButtonElement; close:()=>void
+function ChoiceMenu({open,dialog,label,icon:Icon,options,value,allowCreate,anchor,close,onChange}:Props & {
+  dialog:RefObject<HTMLDialogElement|null>; open:boolean; anchor:HTMLButtonElement; close:()=>void
 }) {
-  const dialog=useRef<HTMLDialogElement>(null)
   const list=useRef<HTMLDivElement>(null)
   const input=useRef<HTMLInputElement>(null)
   const [query,setQuery]=useState('')
@@ -44,6 +45,7 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
   const visible=options.filter(item=>!needle || `${item.label} ${item.detail??''}`.toLowerCase().includes(needle))
   const startOnBackdrop=useRef(false)
   useLayoutEffect(()=>{
+    if (!open) return
     const modal=dialog.current!
     const viewport=window.visualViewport
     // Recompute after rotation or when a virtual keyboard reduces the visible area.
@@ -52,20 +54,18 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
       const height=viewport?.height??window.innerHeight
       const x=viewport?.offsetLeft??0
       const y=viewport?.offsetTop??0
-      const rect=anchor.getBoundingClientRect()
-      const sheet=width<=700 || (width<=1024 && matchMedia('(pointer:coarse)').matches)
-      const below=y+height-rect.bottom-18
-      const above=rect.top-y-18
-      const up=below<330 && above>below
-      const full=sheet || Math.max(above,below)<210
-      const w=full?width:Math.min(width-24,Math.max(rect.width,312))
-      const left=full?x:Math.max(x+12,Math.min(rect.right-w,x+width-w-12))
+      // The choices take the place of the property panel without changing its scroll position.
+      const panel=anchor.closest('.attributes')?.getBoundingClientRect()
+      const full=width<=700 || (width<=1024 && matchMedia('(pointer:coarse)').matches)
+      const w=full?width:Math.min(width-24,panel?.width??350)
+      const left=full?x:Math.max(x+12,Math.min(panel?.left??x+width-w-24,x+width-w-12))
+      const top=Math.max(y+12,Math.min(panel?.top??54,y+height-200))
       modal.classList.toggle('as-sheet',full)
       Object.assign(modal.style,{
         width:`${w}px`,left:`${left}px`,
-        maxHeight:`${full?Math.min(height-12,Math.max(350,height*.78)):Math.min(440,up?above:below)}px`,
-        top:full||up?'auto':`${rect.bottom+6}px`,
-        bottom:full?`${window.innerHeight-y-height}px`:up?`${window.innerHeight-rect.top+6}px`:'auto',
+        maxHeight:`${full?Math.min(height-12,Math.max(350,height*.78)):y+height-top-16}px`,
+        top:full?'auto':`${top}px`,
+        bottom:full?`${window.innerHeight-y-height}px`:'auto',
       })
     }
     position()
@@ -82,7 +82,7 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
       modal.close()
       anchor.focus({preventScroll:true})
     }
-  },[anchor])
+  },[anchor,open,dialog])
   useLayoutEffect(()=>{
     if(creating) input.current?.focus()
     else if(list.current) {
@@ -114,7 +114,7 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
     items[next]?.focus()
   }
   const title=creating?'新建分类':label
-  return <dialog ref={dialog} className="attribute-menu" aria-label={title}
+  return <dialog ref={dialog} inert={!open} aria-hidden={!open} className="attribute-menu" aria-label={title}
     onKeyDown={keys} onCancel={e=>{e.preventDefault();close()}}
     onPointerDown={e=>{startOnBackdrop.current=e.target===e.currentTarget}}
     onClick={e=>{if(startOnBackdrop.current && e.target===e.currentTarget) close()}}>
@@ -136,12 +136,12 @@ function ChoiceMenu({label,icon:Icon,options,value,allowCreate,anchor,close,onCh
           {visible.map(item=><button type="button" role="option" className="choice-row" key={item.value}
             aria-selected={item.value===value} onClick={()=>onChange(item.value)}>
             <span>{item.label}{item.detail && <small>{item.detail}</small>}</span>
-            {item.value===value && <Check size={17} strokeWidth={2.4}/>}
+            {item.value===value && <Check size={17}/>}
           </button>)}
           {!visible.length && <p role="status">没有匹配的选项</p>}
         </div>
         {allowCreate && <footer>
-          <button type="button" className="choice-create" onClick={()=>setCreating(true)}><Plus size={17}/>新建分类</button>
+          <button type="button" className="choice-create" onClick={()=>setCreating(true)}><Pencil size={16}/>新建分类</button>
         </footer>}
       </>}
     </div>

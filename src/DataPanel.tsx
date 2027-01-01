@@ -1,6 +1,8 @@
+import { usePresence } from './motion'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CircleAlert, Database, Eye, EyeOff,
-  Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Star, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CircleAlert, Database,
+  Eye, EyeOff, Pencil, NotebookPen, RefreshCw, RotateCcw, Save,
+  Search, Star, Trash2, Globe } from './icons'
 import { dataSchemas, validateItems, type Item } from '../server/data-schema.mjs'
 import { api, post } from './api'
 import { useCloud } from './Cloud'
@@ -19,6 +21,15 @@ type Props = {notify:(text:string)=>void; onDirty:(dirty:boolean)=>void; initial
 const pageSize = 20
 const asRows = (items:Item[])=>items.map((value,index)=>({index,value}))
 const label = (item:Item)=>String(item.title || item.name || item.source || item.id || item.key || '未命名')
+function friendIcon(item:Item) {
+  const direct = String(item.imgurl || '').trim()
+  if (direct) return direct
+  try {
+    const url = new URL(String(item.siteurl || '').trim())
+    if (/^https?:$/.test(url.protocol)) return `https://icons.duckduckgo.com/ip3/${url.hostname}.ico`
+  } catch { /* show the neutral globe while the address is incomplete */ }
+  return ''
+}
 function summary(item:Item) {
   const text = item.desc || item.summary || item.specs || item.description || item.blurb
   return String(item.siteurl || item.artist || item.date || text || item.source || item.key || item.category || '')
@@ -46,6 +57,7 @@ export default function DataPanel({notify,onDirty,initialKind}:Props) {
   const readOnly = switches.readOnly
   const [rows,setRows] = useState<Row[]>([])
   const [editing,setEditing] = useState<Editing>()
+  const form = usePresence<HTMLDialogElement,Editing>(editing)
   const [formDirty,setFormDirty] = useState(false)
   const [query,setQuery] = useState('')
   const [page,setPage] = useState(0)
@@ -179,23 +191,26 @@ export default function DataPanel({notify,onDirty,initialKind}:Props) {
     {doc && <section key={kind} className="entity-card">
       <div className="entity-header">
         <div><h2>{schema.title}<span>{rows.length}</span></h2>
-          <p>data/{kind}.ts {dirty && <b>· 未保存</b>}</p></div>
+          <p>data/{kind}.ts {dirty && <b>未保存</b>}</p></div>
         {doc.pageRevision && typeof doc.pageEnabled==='boolean' &&
           <PageSwitch page={{kind,enabled:doc.pageEnabled,revision:doc.pageRevision}} control={switches} disabled={saving} showStatus/>}
         <div className="entity-actions">
           <label className="rs-search"><Search size={16}/><input ref={search} aria-label={'搜索'+schema.title} type="search"
             value={query} placeholder={'搜索'+schema.title} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
-          {!readOnly && <button className="btn" disabled={saving} onClick={create}><Plus size={16}/>新增{schema.noun}</button>}
+          {!readOnly && <button className="btn" disabled={saving} onClick={create}><NotebookPen size={16}/>新增{schema.noun}</button>}
         </div>
       </div>
-      {term && <p className="entity-find">找到 {visible.length} 项{!readOnly && ' · 清空搜索后可调整顺序'}</p>}
+      {term && <p className="entity-find">找到 {visible.length} 项{!readOnly && '，清空搜索后可调整顺序'}</p>}
       {visible.slice(current*pageSize,(current+1)*pageSize).map(({value,position,index})=>{
         const changed = index===null || JSON.stringify(value)!==JSON.stringify(doc.items[index])
         const title = label(value)
         const open = ()=>setEditing({position,initial:value})
-        return <div className="entity-row" key={position}>
+        return <div className={'entity-row'+(kind==='friends'?' friend-row':'')} key={position}>
           <button className="entity-identity" disabled={saving} onClick={open}>
-            <span className="entity-portrait">{Array.from(title.trim())[0]?.toUpperCase()}</span>
+            {kind==='friends' ? <span className="entity-portrait friend-portrait">
+              {friendIcon(value) ? <img src={friendIcon(value)} alt="" loading="lazy" onError={event=>{event.currentTarget.hidden=true}}/> : null}
+              <Globe size={18} aria-hidden="true"/>
+            </span> : <span className="entity-portrait">{Array.from(title.trim())[0]?.toUpperCase()}</span>}
             <span className="entity-name"><strong>{title}</strong><small>{summary(value)}</small></span>
           </button>
           <div className="entity-badges">
@@ -219,13 +234,13 @@ export default function DataPanel({notify,onDirty,initialKind}:Props) {
       <div className="entity-bottom">
         <span>{dirty?<><CircleAlert size={14}/>更改尚未写入{cloud?'仓库':'本地文件'}</>:<><Check size={15}/>{readOnly?'只读模式':cloud?'保存后提交到当前分支':'保存后写入本地文件'}</>}</span>
         {pages>1 && <div className="entity-tools">
-          <button className="icon-button" title="上一页" disabled={!current} onClick={()=>setPage(current-1)}><ChevronLeft size={16}/></button>
+          <button className="icon-button" title="上一页" disabled={!current} onClick={()=>setPage(current-1)}><ChevronLeft size={16} style={{transform:'scaleX(-1)'}} trigger="none"/></button>
           {current+1} / {pages}
           <button className="icon-button" title="下一页" disabled={current===pages-1} onClick={()=>setPage(current+1)}><ChevronRight size={16}/></button>
         </div>}
       </div>
     </section>}
-    {editing && <DataForm title={(readOnly?'查看':adding?'新增':'编辑')+schema.noun} fields={schema.fields} categories={grouped}
-      initial={editing.initial} readOnly={readOnly} notify={notify} close={close} apply={apply} changed={setFormDirty}/>}
+    {form.item && <DataForm key={form.session} kind={kind} dialog={form.ref} open={form.open} title={(readOnly?'查看':adding?'新增':'编辑')+schema.noun} fields={schema.fields} categories={grouped}
+      initial={form.item.initial} readOnly={readOnly} notify={notify} close={close} apply={apply} changed={setFormDirty}/>}
   </section>
 }

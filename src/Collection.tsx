@@ -1,6 +1,7 @@
 import { useCloud } from './Cloud'
 import { useEffect, useState, useRef } from 'react'
-import { ArrowDownWideNarrow, ChevronRight, FileSearch, Plus, Search, Pin, SlidersHorizontal, X, LockKeyhole } from 'lucide-react'
+import { ArrowDownWideNarrow, FileSearch, PenLine, MessagesSquare, LibraryBig, Search, Pin, SlidersHorizontal, X,
+  LockKeyhole } from './icons'
 import { names, postCategory, titleOf, type Kind, type Library, type Entry } from './api'
 
 export function Collection({library,kind,open,create}:{library:Library,kind:Kind,open:(entry:Entry)=>void,create:(kind:Kind)=>void}) {
@@ -11,6 +12,7 @@ export function Collection({library,kind,open,create}:{library:Library,kind:Kind
   const [reverse,setReverse] = useState(false)
   const search=useRef<HTMLInputElement>(null)
   const publishable=kind==='posts'||kind==='moments'
+  const CreateIcon=kind==='series'?LibraryBig:kind==='moments'?MessagesSquare:PenLine
   const name=names[kind]
   const all=library.entries.filter(e=>e.path.startsWith(`content/${kind}/`))
   const members=new Map<string,number>()
@@ -43,13 +45,13 @@ export function Collection({library,kind,open,create}:{library:Library,kind:Kind
     <section className="hero">
       <div>
         <h1 className="page-title">{kind==='moments'?'动态（说说）':name}{kind!=='spec'?'管理':''}</h1>
-        <p>{publishable?<>共 {all.length} {kind==='moments'?'条说说':'篇文章'}<span>·</span>{all.filter(e=>status(e)==='可发布').length} 可发布<span>·</span>{draftCount} 草稿</>:kind==='series'?`共 ${all.length} 个系列`:`共 ${all.length} 个页面`}</p>
+        <p className="collection-counts">{publishable?<><span>共 {all.length} {kind==='moments'?'条说说':'篇文章'}</span><span>{all.filter(e=>status(e)==='可发布').length} 可发布</span><span>{draftCount} 草稿</span></>:kind==='series'?`共 ${all.length} 个系列`:`共 ${all.length} 个页面`}</p>
         {kind==='moments' && <p>说说在博客的「动态」页 /moments/ 按时间展示，可按标签筛选。</p>}
         {kind==='series' && <p>系列单独显示在 /series/。在文章属性中选择「所属系列」即可收录文章。</p>}
       </div>
-      {kind!=='spec' && (!cloud || cloud.workspace.writable && !cloud.expired) && <button className="btn primary" onClick={()=>create(kind)}><Plus size={17}/>新建{name}</button>}
+      {kind!=='spec' && (!cloud || cloud.workspace.writable && !cloud.expired) && <button className="btn primary" onClick={()=>create(kind)}><CreateIcon size={17}/>新建{name}</button>}
     </section>
-    <section className="collection">
+    <section className={`collection collection-${kind}`}>
       <div className="tools">
         <div className="tabs">{tabs.map(item=><button key={item} aria-pressed={item===filter} onClick={()=>setFilter(item)}>{item}</button>)}</div>
         <div className="filters">
@@ -65,25 +67,27 @@ export function Collection({library,kind,open,create}:{library:Library,kind:Kind
         </div>
       </div>
       <div className="data-grid column-names">
+        {kind==='posts' && <span className="row-index-heading" aria-hidden="true"/>}
         <span>{kind==='moments'?'说说内容':`${name}标题`}</span>
         <span className="col-group">{kind==='moments'?'地点':kind==='spec'?'文件名':kind==='series'?'默认分类':'分类'}</span>
         {publishable?<button className="date-sort" onClick={()=>setReverse(!reverse)}>发布日期<ArrowDownWideNarrow size={13} style={{transform:reverse?'scaleY(-1)':''}}/></button>:<span>{kind==='series'?'关联文章（非草稿）':''}</span>}
-        <span>{kind!=='spec'?'状态':''}</span><span/>
+        <span>{kind!=='spec'?'状态':''}</span>
       </div>
-      {sorted.map(e=>{
+      {sorted.map((e,rowIndex)=>{
         const label = status(e)
         const path=e.path.split('/').slice(2).join('/')
         const group=kind==='spec'?path:kind==='moments'?e.meta.location:kind==='posts'?postCategory(e,library)||'未分类':e.meta.defaultCategory
         return <button className="data-grid data-row" key={e.path} disabled={!!e.error} title={e.error||path} onClick={()=>open(e)}>
+          {kind==='posts' && <span className="row-index" aria-hidden="true">{String(rowIndex+1).padStart(2,'0')}</span>}
           <span className="item-name">
-            {!!e.meta.pinned && <Pin size={14} className="pinned" fill="currentColor"/>}
+            {!!e.meta.pinned && <Pin size={14} className="pinned" trigger="none"/>}
             {!!(e.meta.encrypted||e.meta.password)&&<LockKeyhole size={14}/>}
             <span>{e.error?`${path}：${e.error}`:titleOf(e)}</span>
           </span>
           <span className="col-group">{String(group||'—')}</span>
           <span className="date">{kind==='series'?`${members.get(path.replace(/\.md$/,''))??0} 篇`:String(e.meta.published||'').slice(0,10)}</span>
-          {kind!=='spec'?<span className={'status'+(e.error?' invalid':e.meta.draft||label==='连载中'?' draft':'')}><i/>{label}</span>:<span/>}
-          <ChevronRight className="arrow" size={16}/>
+          {kind!=='spec'?<span className={'status'+(e.error?' invalid':e.meta.draft||label==='连载中'?' draft':'')}>{label}</span>:<span/>}
+
         </button>
       })}
       {!sorted.length && <div className="empty"><FileSearch size={32}/>{all.length?'没有匹配的内容':`还没有${name}`}
