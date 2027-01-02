@@ -1,16 +1,18 @@
 import { CloudNotice, useCloud } from './Cloud';
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ChevronRight, CircleUserRound, Copy, Globe, ImagePlus, Images, Info, Megaphone, MessagesSquare, Navigation, PanelsTopLeft, Plus, Save, Search, Trash2, Upload, X } from 'lucide-react';
-import { api, imageUrl } from './api';
+import { AlertCircle, ChevronRight, CircleUserRound, Copy, Globe, ImagePlus, Images, Info, Megaphone, MessagesSquare, Navigation, PanelsTopLeft, Plus, Save, Search, Settings2, Trash2, Upload, X } from 'lucide-react';
+import { languages, settingGroups } from '../server/setting-fields.mjs';
+import { changes, SettingFields, type Settings, type Fields } from './SettingFields';
+import { PageSettings } from './PageSettings';
+import { api, imageUrl, post } from './api';
+import { useConfirm } from './Confirm';
 import { ChoiceSelect } from './ChoiceSelect';
 import { PageSwitch, pageIcons, pageNames, usePageSwitch, type PageState } from './PageSwitch';
 import './resources.css';
 
 type Notify = (text: string) => void;
-type Media = { path: string; url: string; size: number; mtime: number };
+type Media = { path: string; url: string; size: number; mtime: number; revision: string };
 type Favicon = { src: string; theme?: 'light'|'dark'; sizes?: string };
-type Fields = Record<string, string | boolean | Favicon[]>;
-type Settings = { path: string; revision: string|null; fields: Fields; error?: string };
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : '请求失败，请重试。';
@@ -48,12 +50,14 @@ function fileSize(bytes: number) {
 
 export function MediaPanel({ notify, onPick }: { notify: Notify; onPick?: (url: string) => void }) {
   const cloud = useCloud();
+  const confirm = useConfirm();
   const readOnly = !!cloud && (!cloud.workspace.writable || !!cloud.expired || cloud.leaving);
   const { data, setData, status } = useList<Media>('/api/media');
   const input = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [deleting, setDeleting] = useState('');
   const query = search.trim().toLowerCase();
   const matches = data?.filter(item => item.path.slice(7).toLowerCase().includes(query));
 
@@ -87,6 +91,34 @@ export function MediaPanel({ notify, onPick }: { notify: Notify; onPick?: (url: 
       notify('已复制图片路径');
     } catch {
       setError(`无法访问剪贴板，请手动复制：${url}`);
+    }
+  }
+
+  async function remove(item: Media) {
+    if (readOnly || deleting) return;
+    const name = item.path.split('/').pop() || item.path;
+    const accepted = await confirm({
+      tone: 'danger', icon: Trash2,
+      title: cloud ? '删除图片并提交？' : '删除这张图片？',
+      message: cloud
+        ? <>图片会从 <strong><bdi>{cloud.workspace.fullName}</bdi> / <bdi>{cloud.workspace.branch}</bdi></strong> 中删除并提交，可从 GitHub 提交历史恢复。如果文章或站点配置引用了它，对应位置将无法显示。</>
+        : <>图片会从媒体库移除，并移到本机回收目录，可以恢复。如果文章或站点配置引用了它，对应位置将无法显示。</>,
+      details: <div className="confirm-file"><Images size={18} /><div>
+        <strong><bdi>{name}</bdi></strong><small><bdi>{item.path}</bdi></small>
+      </div></div>,
+      accept: cloud ? '删除并提交' : '移至回收目录',
+    });
+    if (!accepted) return;
+    setDeleting(item.path);
+    setError('');
+    try {
+      await post<{ backup: string }>('/api/media/delete', { path: item.path, revision: item.revision });
+      setData(prev => prev?.filter(entry => entry.path !== item.path) ?? prev);
+      notify(cloud ? `已删除图片并提交到 ${cloud.workspace.branch}` : '图片已移至回收目录');
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setDeleting('');
     }
   }
 
@@ -126,8 +158,13 @@ export function MediaPanel({ notify, onPick }: { notify: Notify; onPick?: (url: 
             : <a className="rs-thumb" href={src} target="_blank" rel="noopener noreferrer" title="查看原图">{thumb}</a>}
           <div className="rs-caption">
             <div title={item.url}><strong>{name}</strong><small>{fileSize(item.size)}</small></div>
-            {onPick ? <button type="button" className="btn" onClick={() => onPick(item.url)} aria-label={`插入 ${name}`}><ImagePlus size={15} />插入</button>
-              : <button type="button" className="btn" onClick={() => copy(item.url)} aria-label={`复制 ${name} 的路径`} title="复制图片路径"><Copy size={15} /></button>}
+            <div className="rs-tile-actions">
+              {!readOnly && <button type="button" className="btn rs-tile-delete" disabled={!!deleting} onClick={() => void remove(item)}
+                aria-label={deleting === item.path ? `正在删除 ${name}` : `删除 ${name}`} title={cloud ? '删除并提交' : '删除图片'}>
+                <Trash2 size={15} /></button>}
+              {onPick ? <button type="button" className="btn" onClick={() => onPick(item.url)} aria-label={`插入 ${name}`}><ImagePlus size={15} />插入</button>
+                : <button type="button" className="btn" onClick={() => copy(item.url)} aria-label={`复制 ${name} 的路径`} title="复制图片路径"><Copy size={15} /></button>}
+            </div>
           </div>
         </div>;
       })}
@@ -163,8 +200,8 @@ const groups: Record<string, { title: string; icon: typeof Globe; inputs: Field[
   ] },
 };
 
-type SettingsProps = { notify: Notify; onDirty: (dirty: boolean) => void; openPage: (kind: string) => void };
-export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
+type SettingsProps = { notify: Notify; onDirty: (dirty: boolean) => void; openPage: (kind: string) => void; refresh:()=>void };
+export function SettingsPanel({ notify, onDirty, openPage, refresh }: SettingsProps) {
   const cloud = useCloud();
   const { data, setData, status } = useList<Settings>('/api/settings');
   const pages = useList<PageState>('/api/page-switches');
@@ -179,6 +216,7 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
   const { readOnly } = switches;
   const [drafts, setDrafts] = useState<Record<string, Fields>>({});
   const [saving, setSaving] = useState('');
+  const [configuring, setConfiguring] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const picker = useRef<HTMLDialogElement>(null);
   const [pick, setPick] = useState<((url:string)=>void)>();
@@ -189,16 +227,11 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
     setDrafts(current => {
       const next = { ...current };
       const fields = { ...(current[item.path] ?? item.fields), ...update };
-      if (update && Object.keys(fields).some(key => changed(item,key,fields[key]))) next[item.path] = fields;
+      if (update && Object.keys(changes(item.fields,fields)).length) next[item.path] = fields;
       else delete next[item.path];
       return next;
     });
     setErrors(current => ({ ...current, [item.path]: '' }));
-  }
-
-  function changed(item:Settings, key:string, value:Fields[string]) {
-    const original = item.fields[key] ?? (key === 'favicon' ? [] : '');
-    return JSON.stringify(original) !== JSON.stringify(value);
   }
 
   async function save(item: Settings) {
@@ -208,7 +241,7 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
     try {
       const saved = await api<Settings>('/api/settings', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...item, fields: Object.fromEntries(Object.entries(drafts[path]).filter(([key,val])=>changed(item,key,val))) }),
+        body: JSON.stringify({ path, revision:item.revision, fields:changes(item.fields,drafts[path]) }),
       });
       setData(current => current?.map(entry => entry.path === path ? saved : entry) ?? null);
       if (path === 'config/moments.yaml') {
@@ -217,6 +250,7 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
           : current.map(row => row.kind === 'moments' ? {...row,revision:saved.revision} : row)));
       }
       change(item);
+      if (path==='config/site.yaml') refresh();
       notify(`${groups[path]?.title ?? '设置'}${cloud ? `已提交到 ${cloud.workspace.branch}` : '已保存'}`);
     } catch (reason) {
       setErrors(current => ({ ...current, [path]: message(reason) }));
@@ -241,7 +275,7 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
   }
 
   function faviconEditor(item:Settings, fields:Fields) {
-    const icons = Array.isArray(fields.favicon) ? fields.favicon : [];
+    const icons = (fields.favicon ?? []) as Favicon[];
     function edit(index:number, patch:Partial<Favicon>) {
       const next = {...icons[index],...patch};
       if (!next.theme) delete next.theme;
@@ -275,7 +309,9 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
     const Icon = group.icon;
     const fields = drafts[path] ?? item.fields;
     const className = path === 'config/site.yaml' ? 'rs-card rs-basic' : 'rs-card';
-    return <form className={className} onSubmit={event => { event.preventDefault(); void save(item); }}>
+    const kind=path.slice('config/'.length,-'.yaml'.length);
+    return <form className={className} onSubmit={event => { event.preventDefault(); void save(item); }}
+      onInvalidCapture={e=>{const section=(e.target as HTMLElement).closest('details');if(section)section.open=true}}>
       <h2><Icon size={18} />{group.title}</h2>
       <fieldset disabled={readOnly || saving === path} aria-label={group.title}>
         {group.inputs.map(({ key, label, type, placeholder, required, half }) => {
@@ -284,6 +320,13 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
             <input type="checkbox" checked={fields[key] === true} onChange={event => update(event.target.checked)} />{label}
           </label>;
           const value = String(fields[key] ?? '');
+          if (key==='lang') return <div className="rs-language" key={key}>
+            <span>{label} <b aria-hidden="true">*</b></span>
+            <ChoiceSelect label={label} value={value} onChange={update} options={[
+              ...Object.entries(languages).map(([value,name])=>({value,label:name,detail:value})),
+              ...(value && !Object.hasOwn(languages,value)?[{value,label:value}]:[]),
+            ]}/>
+          </div>;
           if (key === 'avatar') return <div className="rs-avatar-field" key={key}>头像地址
             {imageField(label,value,avatar=>change(item,{avatar}))}</div>;
           return <label key={key} className={half ? 'rs-half' : ''}>
@@ -293,6 +336,11 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
           </label>;
         })}
         {path === 'config/site.yaml' && faviconEditor(item,fields)}
+        {settingGroups[kind] && <SettingFields kind={kind} fields={fields} blocked={item.blocked} readOnly={readOnly}
+          change={(key,value)=>change(item,{[key]:value})} pick={readOnly?undefined:apply=>{
+            setPick(()=>apply);
+            picker.current?.showModal();
+          }}/>}
       </fieldset>
       {path === 'config/nav-bar.yaml' && <p className="rs-switch-note">入口同时用于顶栏和手机菜单。关闭页面时主题会自动隐藏对应入口。</p>}
       {path === 'config/moments.yaml' && <p className="rs-switch-note">对应 /moments/。留空或使用 $t: 开头的主题词条可沿用多语言文案。动态正文和配图在「动态（说说）」中编辑。</p>}
@@ -340,6 +388,10 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
                     <span>{label}<small>{kind === 'music' ? '侧栏组件' : `/${kind}/`}</small></span>
                     <ChevronRight size={14} />
                   </button>
+                  {settingGroups[kind] && <button type="button" className="icon-button" title={label+'设置'}
+                    aria-label={label+'设置'} disabled={!!saving||!!switches.pending} onClick={()=>setConfiguring(kind)}>
+                    <Settings2 size={16}/>
+                  </button>}
                   <PageSwitch page={item} control={switches} disabled={!!saving} />
                 </div>;
               })}
@@ -352,6 +404,12 @@ export function SettingsPanel({ notify, onDirty, openPage }: SettingsProps) {
         {form('config/moments.yaml')}
       </div>
     </div>
+    {configuring && <PageSettings kind={configuring} readOnly={readOnly} close={()=>setConfiguring('')} notify={notify}
+      saved={(next,previous)=>{
+        pages.setData(current=>current?.map(row=>row.kind===configuring && row.revision===previous
+          ? {...row,revision:next.revision} : row)??null);
+        if(configuring==='series') refresh();
+      }}/>}
     <dialog className="picker" ref={picker} onClose={()=>setPick(undefined)} onClick={e=>{if (e.target === e.currentTarget) picker.current?.close()}}>
       <div><button type="button" className="icon-button picker-x" aria-label="关闭媒体库" onClick={()=>picker.current?.close()}><X size={19}/></button>
         {pick && <MediaPanel notify={notify} onPick={url=>{pick(url);picker.current?.close();}}/>}

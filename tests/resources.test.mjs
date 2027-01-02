@@ -17,7 +17,7 @@ async function fixture(t) {
   await writeFile(join(root, 'config/site.yaml'), '\uFEFF# 网站\r\ntitle: 示例 # 标题\r\nsubtitle: 欢迎\r\nsite: https://blog.example/\r\nlang: zh-CN\r\nnav:\r\n  - name: 关于\r\n');
   await writeFile(join(root, 'config/profile.yaml'), 'name: 站长\nbio: 个人简介\navatar: /images/me.png\n');
   await writeFile(join(root, 'config/announcement.yaml'), 'title: 公告\ncontent: |\n  内容\nclosable: true\n');
-  return { root, temp, api: createResources(root) };
+  return { root, temp, api: createResources(root, join(temp, 'trash')) };
 }
 
 test('设置只更新白名单字段，保留注释、其他配置、BOM 和换行格式', async t => {
@@ -38,6 +38,56 @@ test('设置只更新白名单字段，保留注释、其他配置、BOM 和换�
   assert.deepEqual(p.fields, { name: '站长', avatar: '', bio: '' });
   assert.deepEqual(a.fields, { title: '', content: '', closable: false });
   assert.equal((await readdir(join(root, 'config'))).length, 3);
+});
+
+test('嵌套站点设置区分默认值、零值和开关，保留未编辑的配置及旧格式', async t => {
+  const {api,root} = await fixture(t);
+  const path = 'config/site.yaml';
+  await writeFile(join(root,path), '\uFEFF# 站点\r\ntexture: false\r\ntoc: {depth: 2, enable: true}\r\nbanner:\r\n  homeText:\r\n    subtitle: 你好 # 保留\r\n  custom: 42\r\n');
+  const [site] = await api.settings(path);
+  assert.deepEqual(site.fields['banner.homeText.subtitle'], ['你好']);
+  const fields = {
+    'texture.defaultOpacity':0.15, 'displaySettings.texture':false,
+    'banner.dim.opacity':0, 'banner.src.mobile':{light:['/light.png'],dark:['/dark.png']},
+    'themeColor.spec':'2021', 'toc.depth':null, timeZone:'Asia/Shanghai',
+  };
+  const saved = await api.updateSettings({...site,fields});
+  assert.deepEqual(await api.settings(path),[saved]);
+  const text = await readFile(join(root,path),'utf8');
+  assert.ok(text.startsWith('\uFEFF# 站点\r\n'));
+  assert.match(text,/你好 # 保留/);
+  const config = parse(text);
+  assert.deepEqual(config.texture,{enable:false,defaultOpacity:0.15});
+  assert.deepEqual(config.toc,{enable:true});
+  assert.equal(config.banner.custom,42);
+  assert.equal(config.banner.dim.opacity,0);
+  assert.equal(config.themeColor.spec,'2021');
+  await assert.rejects(api.updateSettings({...site,fields}),{status:409});
+  await assert.rejects(api.settings('config/../config/site.yaml'),{status:400});
+  for (const invalid of [{'themeColor.hue':361},{'banner.src.mobile':['javascript:foo']},
+    {'toc.depth':0},{'banner.other':true},{timeZone:'unknown'},{'__proto__.value':true}]) {
+    await assert.rejects(api.updateSettings({...saved,fields:invalid}),{status:400});
+  }
+  assert.equal(await readFile(join(root,path),'utf8'),text);
+});
+
+test('页面设置保留自定义分类结构，不允许修改开关或写入越界的快照路径', async t => {
+  const {api,root} = await fixture(t);
+  const path='config/skills.yaml';
+  await writeFile(join(root,path),'enable: false\ncategories: [{key: web, label: 前端, custom: private}]\n');
+  const [row] = await api.settings(path);
+  assert.deepEqual(row.blocked,['categories']);
+  assert.deepEqual(row.fields,{});
+  for (const fields of [{categories:[]},{enable:true}]) {
+    await assert.rejects(api.updateSettings({...row,fields}),{status:400});
+  }
+  await api.updateSettings({...row,fields:{title:'我的技能'}});
+  assert.deepEqual(parse(await readFile(join(root,path),'utf8')),{
+    title:'我的技能',enable:false,categories:[{key:'web',label:'前端',custom:'private'}],
+  });
+  await writeFile(join(root,'config/anime.yaml'),'enable: true\n');
+  const [anime] = await api.settings('config/anime.yaml');
+  await assert.rejects(api.updateSettings({...anime,fields:{'source.file':'../other.json'}}),{status:400});
 });
 
 test('只使用 Shirone 原生 favicon 配置保存明暗图标，保留注释和自定义菜单', async t => {
@@ -121,6 +171,29 @@ test('并发上传不覆盖，媒体库仅递归列出公开图片，文章内�
   assert.ok(media[0].mtime >= media[1].mtime);
 });
 
+test('媒体库删除按版本移入回收目录，拒绝过期版本、只读、越界和缺失文件', async t => {
+  const { root, temp, api } = await fixture(t);
+  const uploaded = await api.upload('old.png', png);
+  assert.equal(typeof uploaded.revision, 'string');
+  assert.equal((await api.media())[0].revision, uploaded.revision);
+  await assert.rejects(api.removeMedia({ path: uploaded.path, revision: '0:0' }), { status: 409 });
+  await assert.rejects(api.removeMedia({ path: uploaded.path, revision: undefined }), { status: 409 });
+  for (const path of ['public/../config/site.yaml', 'config/site.yaml', 'public/a.svg', '/public/images/uploads/old.png', '../old.png']) {
+    await assert.rejects(api.removeMedia({ path, revision: uploaded.revision }), { status: 400 });
+  }
+  await assert.rejects(api.removeMedia({ path: 'public/images/uploads/missing.png', revision: uploaded.revision }), { status: 404 });
+  const target = join(root, uploaded.path);
+  await chmod(target, 0o444);
+  try { await assert.rejects(api.removeMedia({ path: uploaded.path, revision: uploaded.revision }), { status: 403 }); }
+  finally { await chmod(target, 0o644); }
+  const removed = await api.removeMedia({ path: uploaded.path, revision: uploaded.revision });
+  assert.ok(removed.backup.startsWith(join(temp, 'trash')), removed.backup);
+  await assert.rejects(readFile(target), { code: 'ENOENT' });
+  assert.ok((await readFile(removed.backup)).equals(png));
+  assert.deepEqual(await api.media(), []);
+  await assert.rejects(api.removeMedia({ path: uploaded.path, revision: uploaded.revision }), { status: 404 });
+});
+
 test('拒绝伪装的图片、超限文件、目录穿越和非公开目录', async t => {
   const { api } = await fixture(t);
   for (const name of ['../x.png', 'a\\x.png', 'a:b.png', 'x.svg', 'x.jpg', 'x.avif', 'NUL.png']) {
@@ -144,6 +217,7 @@ test('指向仓库外的链接目录不能列出、读取或上传', async t => 
   assert.deepEqual(await api.media(), []);
   await assert.rejects(api.image('public/images/secret.png'), { status: 400 });
   await assert.rejects(api.upload('test.png', png), { status: 400 });
+  await assert.rejects(api.removeMedia({ path: 'public/images/secret.png', revision: '1:1' }), { status: 400 });
   assert.deepEqual(await readdir(outside), ['secret.png']);
 });
 

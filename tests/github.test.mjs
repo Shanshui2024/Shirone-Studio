@@ -81,9 +81,11 @@ test('App 仓库与用户权限取交集，名单以外和仅公开授权均不�
     assert.equal(init.headers.Authorization, `Bearer ${token}`);
   }
   for (const options of [{ write: false }, { push: false }]) {
-    const app = await mock(options).connect();
+    const { connect, files } = mock(options);
+    const app = await connect();
     assert.equal(app.writable, false);
     await assert.rejects(app.archive({ path: post }), { status: 403 });
+    await assert.rejects(app.removeMedia({ path: 'public/图.png', revision: files.get('public/图.png').entry.sha }), { status: 403 });
   }
   const restricted = mock({ scope: 'public_repo' });
   assert.deepEqual((await restricted.api.repos(1)).repos, []);
@@ -136,6 +138,23 @@ test('GitHub 动态页首次保存、开关和导航更新使用各自文件 SHA
   assert.deepEqual(next.fields,{series:true,moments:true});
 });
 
+test('GitHub 按需读取分类，设置和页面开关共用最新的文件 SHA', async () => {
+  const {connect,put,files,writes} = mock();
+  const path = 'config/skills.yaml';
+  put(path,'enable: true\ncategories: []\ncustom: 42\n');
+  const app = await connect();
+  const [row] = await app.settings(path);
+  const entry = {key:'web',label:'前端'};
+  await assert.rejects(app.updateSettings({...row,fields:{categories:[entry,entry]}}),{status:400});
+  const saved = await app.updateSettings({...row,fields:{categories:[entry]}});
+  assert.deepEqual(await app.settings(path),[saved]);
+  assert.equal(writes[0].body.sha,row.revision);
+  await assert.rejects(app.updatePageSwitch({kind:'skills',enabled:false,revision:row.revision}),{status:409});
+  await app.updatePageSwitch({kind:'skills',enabled:false,revision:saved.revision});
+  assert.equal(writes[1].body.sha,saved.revision);
+  assert.match(files.get(path).data.toString(),/enable: false[\s\S]*前端[\s\S]*custom: 42/);
+});
+
 test('配置修改保留注释及其他键；媒体上传去重，读取不跟随符号链接', async () => {
   const { connect, files, put, writes } = mock();
   put('public/链接.png', 'hello', '120000');
@@ -149,11 +168,29 @@ test('配置修改保留注释及其他键；媒体上传去重，读取不跟�
   await assert.rejects(app.updateSettings(site), { status: 409 });
   const [picture] = await app.media();
   assert.equal(picture.path, 'public/图.png');
+  assert.equal(picture.revision, files.get('public/图.png').entry.sha);
   assert.deepEqual(await app.image('content/posts/相对引用.png'), { data: png, type: 'image/png' });
   await assert.rejects(app.image('public/链接.png'), { status: 400 });
   await assert.rejects(app.upload('伪装.jpg', png), { status: 400 });
-  assert.equal((await app.upload('图.png', png)).path, 'public/images/uploads/图.png');
-  assert.equal((await app.upload('图.png', png)).path, 'public/images/uploads/图-1.png');
+  const first = await app.upload('图.png', png);
+  assert.equal(first.path, 'public/images/uploads/图.png');
+  assert.equal(first.revision, files.get(first.path).entry.sha);
+  const second = await app.upload('图.png', png);
+  assert.equal(second.path, 'public/images/uploads/图-1.png');
+  await assert.rejects(app.removeMedia({ path: 'config/site.yaml', revision: picture.revision }), { status: 400 });
+  await assert.rejects(app.removeMedia({ path: 'public/图.png', revision: 'not-a-sha' }), { status: 409 });
+  await assert.rejects(app.removeMedia({ path: 'public/链接.png', revision: files.get('public/链接.png').entry.sha }), { status: 400 });
+  await assert.rejects(app.removeMedia({ path: first.path, revision: second.revision }), { status: 409 });
+  const removed = await app.removeMedia({ path: first.path, revision: first.revision });
+  assert.match(removed.backup, /^https:\/\/github\.com\/test\/content\/blob\//);
+  assert.equal(files.has(first.path), false);
+  assert.equal(files.has(second.path), true);
+  const deletion = writes.at(-1);
+  assert.equal(deletion.path, first.path);
+  assert.equal(deletion.method, 'DELETE');
+  assert.equal(deletion.body.sha, first.revision);
+  assert.equal(deletion.body.branch, branch);
+  await assert.rejects(app.removeMedia({ path: first.path, revision: first.revision }), { status: 409 });
 });
 
 test('错误内容仓、非白名单文件、链接和会超出容量的变更均不提交', async () => {

@@ -26,7 +26,7 @@ export async function studio(folder, trash = resolve(base,'trash'), hybrid = nul
     throw new Error('请选择包含 shirone.content.json 的 Shirone 内容仓库。');
   }
   const content = createContent(root,trash);
-  const resources = createResources(root);
+  const resources = createResources(root,trash);
   const git = createGit(root);
   let writing = false;
   async function change(operation) {
@@ -99,10 +99,11 @@ export async function studio(folder, trash = resolve(base,'trash'), hybrid = nul
         case 'POST /api/data': return json(await change(async()=>resources.updateData(await payload(req))));
         case 'GET /api/page-switches': return json(await resources.pageSwitches());
         case 'POST /api/page-switches': return json(await change(async()=>resources.updatePageSwitch(await payload(req))));
-        case 'GET /api/settings': return json(await resources.settings());
+        case 'GET /api/settings': return json(await resources.settings(searchParams.get('path')));
         case 'POST /api/settings': return json(await change(async()=>resources.updateSettings(await payload(req))));
         case 'GET /api/media': return json(await resources.media());
         case 'POST /api/media': return json(await change(async()=>resources.upload(searchParams.get('name') || '',await payload(req,true))));
+        case 'POST /api/media/delete': return json(await change(async()=>resources.removeMedia(await payload(req))));
         case 'GET /api/git': return json(await git.state());
         case 'GET /api/git/diff': return json(await git.diff(searchParams.get('path')));
         case 'POST /api/git/fetch':

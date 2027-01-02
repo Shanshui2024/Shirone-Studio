@@ -31,7 +31,7 @@ export const dataSchemas = {
     title: '开源项目', noun: '项目', unique: 'key', fields: [
       key, title, category, choice('phase', '阶段', { shipped: '已发布', building: '开发中', exploring: '探索中' }),
       required('summary', '项目简介', 'textarea'), required('technologies', '技术栈', 'tags'),
-      field('website', '项目主页', 'url'), field('repository', '代码仓库', 'url'),
+      field('website', '项目主页', 'url'), field('docs', '文档地址', 'url'), field('repository', '代码仓库', 'url'),
       cover, field('coverAlt', '封面说明'), icon, year, enable, featured,
     ],
   },

@@ -2,9 +2,11 @@ import { isUtf8 } from 'node:buffer';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, open, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
-import { extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import { dataPath, editData, parseData } from './data.mjs';
+import { languages } from './setting-fields.mjs';
+import { extraFields, readExtra, validateExtra, editExtra } from './setting-values.mjs';
 
 const categoryKinds = new Set(['projects', 'devices', 'games', 'skills', 'timeline']);
 const pageConfigs = new Map([...categoryKinds, 'anime', 'series', 'music', 'moments'].map(kind => [kind, `config/${kind}.yaml`]));
@@ -23,6 +25,8 @@ const schemas = new Map([
   [navSettings, Object.keys(presets)],
 ]);
 export const settingPaths = [...schemas.keys()];
+// Page-specific settings are fetched on demand, not on every GitHub settings visit.
+for (const path of extraFields.keys()) if (!schemas.has(path)) schemas.set(path, []);
 const images = new Map([
   ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],
   ['.webp', 'image/webp'], ['.gif', 'image/gif'], ['.avif', 'image/avif'],
@@ -173,13 +177,28 @@ export function parseSettings(path, source) {
     if (typeof value !== (key === 'closable' ? 'boolean' : 'string')) fail(`${path} 的 ${key} 类型不正确`);
     fields[key] = path === momentSettings && value === momentDefaults[key] ? '' : value;
   }
-  return { doc, data: { path, revision: revision(source), fields } };
+  const blocked = [];
+  for (const [key,field] of extraFields.get(path) ?? []) {
+    try {
+      const value = readExtra(doc, field);
+      if (value !== undefined) fields[key] = value;
+    } catch (error) {
+      if (error.status !== 400) throw error;
+      blocked.push(key);
+    }
+  }
+  return { doc, data: { path, revision: revision(source), fields, ...(blocked.length ? {blocked} : {}) } };
 }
 
 export function validateSettings(path, fields) {
   const keys = schemas.get(path);
   if (!keys || !fields || typeof fields !== 'object' || Array.isArray(fields)) fail('无效的设置项');
   for (const [key, value] of Object.entries(fields)) {
+    const field = extraFields.get(path)?.get(key);
+    if (field) {
+      validateExtra(field,value);
+      continue;
+    }
     if (!keys.includes(key)) fail(`不支持修改字段 ${key}`);
     validate(path, key, value);
   }
@@ -187,10 +206,14 @@ export function validateSettings(path, fields) {
 
 export function editSettings(path, fields, source) {
   const { doc, data } = parseSettings(path, source);
-  const changes = Object.entries(fields).filter(([key, value]) => !isDeepStrictEqual(data.fields[key], value));
+  const changes = Object.entries(fields).filter(([key, value]) => !isDeepStrictEqual(data.fields[key] ?? null, value));
   if (!changes.length) return { text: source, updated: data };
   for (const [key, value] of changes) {
-    if (path === navSettings) editNav(doc, key, value);
+    const field = extraFields.get(path)?.get(key);
+    if (data.blocked?.includes(key)) fail(`${field.label}包含暂不支持的格式，已保留原配置。`);
+    if (key==='lang' && !Object.hasOwn(languages,value)) fail('请选择主题支持的站点语言。');
+    if (field) editExtra(doc, field, value);
+    else if (path === navSettings) editNav(doc, key, value);
     else if (path === momentSettings && !value) doc.delete(key);
     else if (key === 'favicon') {
       const before = doc.get(key, true);
@@ -204,7 +227,13 @@ export function editSettings(path, fields, source) {
     } else doc.set(key, value);
   }
   const text = formatConfig(doc, source);
-  return { text, updated: parseSettings(path, text).data };
+  const updated = parseSettings(path, text).data;
+  for (const [key,value] of changes) {
+    if (extraFields.get(path)?.has(key) && !isDeepStrictEqual(updated.fields[key] ?? null, value)) {
+      fail(`无法安全写入 ${key}，请检查原配置。`);
+    }
+  }
+  return { text, updated };
 }
 
 function formatConfig(doc, source) {
@@ -216,8 +245,9 @@ function formatConfig(doc, source) {
   return text;
 }
 
-export async function readSettings(loadConfig) {
-  const rows = await Promise.all(settingPaths.map(async path => {
+export async function readSettings(loadConfig, only = null) {
+  if (only !== null && !schemas.has(only)) fail('不支持读取此配置文件。');
+  const rows = await Promise.all((only ? [only] : settingPaths).map(async path => {
     try {
       const config = await loadConfig(path);
       if (!config) {
@@ -419,9 +449,11 @@ function matchesSignature(buffer, type) {
   }
 }
 
-export function metadata(path, stat) {
+export const mediaRevision = stat => `${stat.size}:${Math.round(stat.mtimeMs)}`;
+
+export function metadata(path, stat, revision = mediaRevision(stat)) {
   const url = '/' + path.split('/').slice(1).map(encodeURIComponent).join('/');
-  return { path, url, size: stat.size, mtime: stat.mtimeMs };
+  return { path, url, size: stat.size, mtime: stat.mtimeMs, revision };
 }
 
 async function listMedia(root) {
@@ -478,7 +510,32 @@ async function upload(root, name, buffer) {
   }
 }
 
-export function createResources(root) {
+// Move a library image into the Studio trash directory instead of erasing it.
+// Only images under public/ are listed by the media library, so nothing else can be removed here.
+async function removeMedia(root, trashRoot, input) {
+  const { path, revision } = input ?? {};
+  if (typeof path !== 'string' || !path.startsWith('public/') || !imageType(path)) fail('只能删除媒体库中的图片。');
+  if (!trashRoot) fail('请先指定归档目录。');
+  const { target, stat } = await file(root, path);
+  if (stat.nlink !== 1) fail('不允许删除链接文件。');
+  if (revision !== mediaRevision(stat)) fail('图片已被其他操作修改，请刷新后重试。', 409);
+  if (!(stat.mode & 0o222)) fail('该文件为只读，无法删除。', 403);
+  const trash = resolve(trashRoot);
+  const stamp = new Date().toISOString().replaceAll(':', '-');
+  const parent = await directory(dirname(trash), [basename(trash), stamp, ...path.slice(0, path.lastIndexOf('/')).split('/')], true);
+  if (!parent) fail('找不到归档目录。', 404);
+  const backup = join(parent, basename(path));
+  if (await inspect(backup)) fail('归档路径已存在，请重试。', 409);
+  const latest = await inspect(target);
+  if (!latest || mediaRevision(latest) !== revision) fail('图片已被其他操作修改，请刷新后重试。', 409);
+  try { await rename(target, backup); } catch (error) {
+    if (error.code === 'EXDEV') fail('归档目录必须与内容仓库位于同一磁盘。');
+    throw error;
+  }
+  return { backup };
+}
+
+export function createResources(root, trashRoot = null) {
   const base = resolve(root);
   const loadConfig = path => readExisting(base, path, true);
   async function createMoments(text) {
@@ -499,10 +556,10 @@ export function createResources(root) {
     return next;
   }
   return {
-    settings: () => readSettings(async path => {
+    settings: only => readSettings(async path => {
       try { return await loadConfig(path); }
       catch (error) { if (error.status !== 404) throw error; }
-    }),
+    }, only),
     updateSettings(input) {
       return serialize(async () => {
         const { path, fields, revision: expected } = input ?? {};
@@ -546,6 +603,7 @@ export function createResources(root) {
     },
     media: () => listMedia(base),
     upload: (name, buffer) => upload(base, name, buffer),
+    removeMedia: input => removeMedia(base, trashRoot, input),
     async image(path) {
       if (typeof path !== 'string' || !/^(public|content)\//.test(path) || !imageType(path)) fail('图片路径无效');
       const { target } = await file(base, path);

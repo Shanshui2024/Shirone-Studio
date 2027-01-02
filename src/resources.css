@@ -76,6 +76,10 @@
 .rs-caption strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; font-size: 13px; }
 .rs-caption small { display: block; color: var(--muted); margin-top: 4px; font-size: 12px; }
 .rs-caption .btn { height: 32px; padding-inline: 9px; font-size: 13px; }
+.rs-tile-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.rs-tile-actions .btn { flex: none; }
+.rs-tile-delete:hover:enabled { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--line)); background: color-mix(in srgb, var(--red) 8%, var(--paper)); }
+@media (pointer: coarse) { .rs-tile-actions .btn { min-width: 40px; min-height: 38px; } }
 .rs-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -165,4 +169,5 @@
   .rs-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; }
   .rs-caption { flex-wrap: wrap; padding: 10px; }
   .rs-caption > div { flex: 1 1 70px; }
+  .rs-caption > .rs-tile-actions { flex: none; }
 }

@@ -12,6 +12,16 @@
 .attributes label{font-weight:540;display:flex;flex-direction:column;gap:6px;font-size:13px}
 .attributes :is(input,textarea){width:100%;font-weight:400}
 .attributes small{font-size:12px;font-weight:400;color:var(--muted)}
+.folder-field{display:grid;gap:8px;min-width:0}
+.folder-picks{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.folder-picks button{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:30px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--muted);font-size:12px;font-weight:500;line-height:1.35;text-align:left;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent;transition:color .15s,border-color .15s,background .15s}
+.folder-picks button svg{color:currentColor;opacity:.85}
+.folder-picks button span{min-width:0}
+.folder-picks button small{font-size:11px;font-weight:500;color:inherit;opacity:.65;font-variant-numeric:tabular-nums}
+@media(hover:hover){.folder-picks button:hover{border-color:var(--blue);color:var(--blue)}}
+.folder-picks button:focus-visible{border-color:var(--blue);color:var(--blue)}
+.folder-picks button[aria-pressed=true]{border-color:var(--blue);background:var(--soft);color:var(--blue);font-weight:600}
+@media(pointer:coarse),(max-width:620px){.folder-picks button{min-height:36px;font-size:13px}}
 @media(pointer:coarse),(max-width:620px){
   .attributes :is(input:not([type=checkbox]),textarea),.writing>textarea {font-size:16px}
 }

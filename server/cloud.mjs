@@ -77,10 +77,11 @@ export function cloudRoutes(env, options, hybrid = false) {
         case 'POST /api/data': return json(await space.updateData(await payload(req)));
         case 'GET /api/page-switches': return json(await space.pageSwitches());
         case 'POST /api/page-switches': return json(await space.updatePageSwitch(await payload(req)));
-        case 'GET /api/settings': return json(await space.settings());
+        case 'GET /api/settings': return json(await space.settings(query.get('path')));
         case 'POST /api/settings': return json(await space.updateSettings(await payload(req)));
         case 'GET /api/media': return json(await space.media());
         case 'POST /api/media': return json(await space.upload(query.get('name'), await payload(req, true)));
+        case 'POST /api/media/delete': return json(await space.removeMedia(await payload(req)));
         case 'GET /api/image': {
           const { data, type } = await space.image(query.get('path'));
           return send(type, data);

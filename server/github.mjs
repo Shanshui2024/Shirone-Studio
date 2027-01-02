@@ -308,9 +308,9 @@ async function workspace(request, { fullName, writable }, branch, publicOnly) {
     await commit(path, revision, null, '归档');
     return { backup: `https://github.com/${fullName}/blob/${state.commit}/${paths(path)}` };
   }
-  async function settings() {
+  async function settings(only) {
     const { files } = await current();
-    return readSettings(loadConfig(files));
+    return readSettings(loadConfig(files), only);
   }
   async function updateSettings({ path, revision, fields }) {
     validateSettings(path, fields);
@@ -370,7 +370,7 @@ async function workspace(request, { fullName, writable }, branch, publicOnly) {
     const { files } = await current();
     // Git trees contain no per-file timestamps. Preserve deterministic path order without N extra commits requests.
     return [...files.values()].filter(entry => plainFile(entry) && entry.path.startsWith('public/') && safePath(entry.path) && imageType(entry.path))
-      .map(entry => metadata(entry.path, { size: entry.size, mtimeMs: 0 }));
+      .map(entry => ({ ...metadata(entry.path, { size: entry.size, mtimeMs: 0 }), revision: entry.sha }));
   }
   async function upload(name, buffer) {
     validateUpload(name, buffer);
@@ -380,8 +380,16 @@ async function workspace(request, { fullName, writable }, branch, publicOnly) {
     let path = `public/images/uploads/${name}`;
     for (let n = 1; files.has(path); n++) path = `public/images/uploads/${name.slice(0, -ext.length)}-${n}${ext}`;
     verify(files, path, null);
-    await commit(path, null, buffer, '上传图片');
-    return metadata(path, { size: buffer.length, mtimeMs: Date.now() });
+    const sha = await commit(path, null, buffer, '上传图片');
+    return { ...metadata(path, { size: buffer.length, mtimeMs: Date.now() }), revision: sha };
+  }
+  async function removeMedia({ path, revision } = {}) {
+    if (!safePath(path) || !path.startsWith('public/') || !imageType(path)) fail('只能删除媒体库中的图片。');
+    if (!revision) conflict();
+    const state = await current();
+    verify(state.files, path, revision);
+    await commit(path, revision, null, '删除图片');
+    return { backup: `https://github.com/${fullName}/blob/${state.commit}/${paths(path)}` };
   }
   async function image(path) {
     if (!safePath(path) || !/^(public|content)\//.test(path) || !imageType(path)) fail('图片路径无效。');
@@ -401,5 +409,6 @@ async function workspace(request, { fullName, writable }, branch, publicOnly) {
     fullName, branch, writable, library, settings, pageSwitches, data, media, image,
     save: write(save), archive: write(archive), updateSettings: write(updateSettings),
     updatePageSwitch: write(updatePageSwitch), updateData: write(updateData), upload: write(upload),
+    removeMedia: write(removeMedia),
   };
 }

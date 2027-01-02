@@ -8,6 +8,7 @@ import { type Entry, type Kind, type Library, names, post, titleOf } from './api
 import { MediaPanel } from './Resources'
 import { CategoryField } from './CategoryField'
 import { ChoiceSelect } from './ChoiceSelect'
+import { FolderField } from './FolderField'
 import type {LiveActions} from './LiveEditor'
 import './editor.css'
 
@@ -101,7 +102,11 @@ export function Editor({entry,library,kind,fromOverview,close,onDirty,notify,onS
   async function save(){
     if(busy || readOnly) return
     setError('')
-    if(fresh && !slug){setShowMeta(true);setError('请先填写文件名。');return}
+    if(fresh){
+      const typed=filename.trim().replace(/\.mdx?$/,'')
+      // A folder chosen without a file name ("diary/") must not save as an empty name.
+      if(!slug || (typed && !typed.split('/').at(-1))){setShowMeta(true);setError('请先填写文件名。');return}
+    }
     setBusy(true)
     try {
       const patch=Object.fromEntries(Object.entries(meta).filter(([key,val])=>fresh||val!==entry.meta[key]))
@@ -197,7 +202,9 @@ export function Editor({entry,library,kind,fromOverview,close,onDirty,notify,onS
       </section>
       {showMeta && <fieldset disabled={readOnly} className="attributes cloud-attributes">
         <h2>{names[kind]}属性</h2>
-        {fresh&&<label>文件名<input value={filename} onChange={e=>setFilename(e.target.value)} placeholder={slug|| (kind==='series'?'例如 my-series':'例如 diary/my-post')}/><small>{kind==='series'?'系列文件名用于关联文章，不支持子目录。':'支持子目录，自动补全 .md'}</small></label>}
+        {fresh&&<FolderField library={library} kind={kind} value={filename} onChange={setFilename}
+          placeholder={slug|| (kind==='series'?'例如 my-series':'例如 diary/my-post')}
+          hint={kind==='series'?'系列文件名用于关联文章，不支持子目录。':'支持子目录，自动补全 .md；也可以直接点选已有文件夹。'}/>}
         {(kind==='moments'||kind==='posts')&&<>
           <div className="checks">{toggle('draft','草稿')}{toggle('pinned','置顶')}{kind==='posts'&&toggle('comment','评论',true)}</div>
           {kind==='posts'? <label>发布日期<input type="date" value={read('published')} onChange={e=>{

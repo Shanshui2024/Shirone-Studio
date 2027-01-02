@@ -23,7 +23,7 @@ const errors = []
 let user = null, local = false, expire = 0, hybrid = false, configured = false
 let holdSave
 const article = {path:'content/posts/first.md',body:'第一段',meta:{title:'第一篇',published:'2026-01-01'},revision:'sha-1'}
-const media = {path:'public/images/lake.png',url:'/images/lake.png',size:55,mtime:20}
+const media = {path:'public/images/lake.png',url:'/images/lake.png',size:55,mtime:20,revision:'media-v1'}
 const profile = {path:'config/profile.yaml',fields:{name:'Demo',bio:'',avatar:''},revision:'one'}
 const friends = {kind:'friends',revision:'list-v1',items:[{id:1,title:'月下',desc:'阅读',siteurl:'https://blog.example.org',imgurl:'/images/lake.png',tags:['博客']}]}
 const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'msedge'})
@@ -91,7 +91,12 @@ try {
       if (req.method()==='POST' && !isLocal) assert.ok(workspace?.writable,'unexpected write')
       if (path==='/api/git' && isLocal) return json({head:'a123456',branch:'main',changes:[],remote:'',url:'',blocked:'',ahead:0,behind:0,version:'v1',outgoing:[]})
       if (path==='/api/save' && holdSave) await holdSave
-      if (path==='/api/media') return json(req.method()==='POST'?media:hybrid?[media]:[])
+      if (path==='/api/media') return json(req.method()==='POST'?media:hybrid||workspace?.writable===false?[media]:[])
+      if (path==='/api/media/delete') {
+        assert.equal(req.method(),'POST')
+        assert.deepEqual(body,{path:media.path,revision:media.revision})
+        return json({backup:'https://github.com/'+fullName+'/blob/previous/'+media.path})
+      }
       if (path==='/api/settings') return json(body?{...body,revision:'two'}:[profile])
       if (path==='/api/page-switches') {
         const current=visibility.get(id)
@@ -229,6 +234,12 @@ try {
   await page.locator('input[type=file]').setInputFiles({name:'lake.png',mimeType:'image/png',buffer:Buffer.from('mock')})
   await page.waitForFunction(()=>document.querySelector('.rs-thumb img')?.naturalWidth>0)
   assert.equal(history('image')[0].url.searchParams.get('workspace'),'tab-1')
+  const removed=await confirm('删除 lake.png',true)
+  for (const target of [fullName,branch,media.path]) assert.ok(removed.includes(target),`Media deletion must identify ${target}`)
+  assert.match(removed,/历史/)
+  assert.deepEqual(history('media/delete').at(-1).body,{path:media.path,revision:media.revision})
+  await page.getByText('还没有图片',{exact:false}).waitFor()
+  assert.equal(await page.locator('.rs-tile').count(),0)
   await nav('站点设置')
   await page.getByLabel('昵称').fill('作者')
   await switchState(true)
@@ -315,7 +326,10 @@ try {
   assert.equal(history('data').filter(call=>call.method==='POST').length,1)
   await nav('媒体库')
   await title('媒体库')
+  await page.locator('.rs-tile').first().waitFor()
   assert.equal(await page.locator('input[type=file]').count(),0)
+  assert.equal(await page.locator('.rs-tile-delete').count(),0,'Read-only repositories must not offer media deletion')
+  assert.equal(await button('删除 lake.png').count(),0)
   assert.equal(history('save').length,1)
   await click('退出登录')
   await title('登录写作工作台')

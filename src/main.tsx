@@ -167,7 +167,7 @@ function App() {
           refresh={()=>void reload(true)} open={openEntry} create={createEntry} navigate={navigate}/> :
           page==='data'?<Suspense fallback={<p role="status">正在打开页面数据…</p>}><DataPanel notify={notify} onDirty={setDirty} initialKind={dataKind}/></Suspense>:
           page==='sync'?<SyncPanel notify={notify} onSynced={()=>void reload()}/>:page==='media'?<MediaPanel notify={notify}/>:
-          page==='settings'?<SettingsPanel notify={notify} onDirty={setDirty} openPage={kind=>navigate(kind==='series'||kind==='moments'?kind:'data',kind)}/>:
+          page==='settings'?<SettingsPanel notify={notify} onDirty={setDirty} refresh={()=>void reload()} openPage={kind=>navigate(kind==='series'||kind==='moments'?kind:'data',kind)}/>:
           !library? !error && <div className="empty"><Files/>正在读取内容…</div> :
           <>
             <div hidden={!!editing} className="studio-list">

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CircleAlert, Database, Eye, EyeOff,
-  Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Star, Trash2 } from 'lucide-react'
+  Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Settings2, Star, Trash2 } from 'lucide-react'
+import { settingGroups } from '../server/setting-fields.mjs'
+import { PageSettings } from './PageSettings'
 import { dataSchemas, validateItems, type Item } from '../server/data-schema.mjs'
 import { api, post } from './api'
 import { useCloud } from './Cloud'
@@ -54,12 +56,13 @@ export default function DataPanel({notify,onDirty,initialKind}:Props) {
   const readOnly = switches.readOnly
   const [rows,setRows] = useState<Row[]>([])
   const [editing,setEditing] = useState<Editing>()
+  const [configuring,setConfiguring] = useState(false)
   const [formDirty,setFormDirty] = useState(false)
   const [query,setQuery] = useState('')
   const [page,setPage] = useState(0)
   const [error,setError] = useState('')
   const [saving,setSaving] = useState(false)
-  const busy = saving || !!switches.pending
+  const busy = saving || !!switches.pending || configuring
   const [attempt,setAttempt] = useState(0)
   const search = useRef<HTMLInputElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
@@ -84,13 +87,13 @@ export default function DataPanel({notify,onDirty,initialKind}:Props) {
       const key = event.key.toLowerCase()
       if (key!=='s' && key!=='k') return
       event.preventDefault()
-      if (editing) return
+      if (editing || configuring) return
       if (key==='s') saveButton.current?.click()
       else search.current?.focus()
     }
     window.addEventListener('keydown',handler)
     return ()=>window.removeEventListener('keydown',handler)
-  },[editing])
+  },[editing,configuring])
 
   async function load(next:string) {
     if (busy) return
@@ -168,6 +171,9 @@ export default function DataPanel({notify,onDirty,initialKind}:Props) {
       <h1 className="page-title">页面数据</h1>
       <div className="entity-tools">
         {doc && <button className="icon-button" title="重新读取数据" disabled={busy} onClick={()=>load(kind)}><RefreshCw size={16}/></button>}
+        {doc && settingGroups[kind] && <button type="button" className="btn" disabled={busy} onClick={()=>setConfiguring(true)}>
+          <Settings2 size={16}/>页面设置
+        </button>}
         {dirty && <button className="btn" disabled={saving} onClick={undo}><RotateCcw size={15}/>撤销更改</button>}
         {!readOnly && <button className="btn primary" ref={saveButton} disabled={!dirty || busy} onClick={save}>
           <Save size={16}/>{saving?'保存中…':cloud?'保存并提交':'保存更改'}</button>}
@@ -233,6 +239,12 @@ export default function DataPanel({notify,onDirty,initialKind}:Props) {
         </div>}
       </div>
     </section>}
+    {configuring && <PageSettings kind={kind} readOnly={readOnly} close={()=>setConfiguring(false)} notify={notify}
+      saved={(next,previous)=>setDoc(current=>current && {
+        ...current,
+        categories:(next.fields.categories as Document['categories'])??[],
+        pageRevision:current.pageRevision===previous?next.revision??undefined:current.pageRevision,
+      })}/>}
     {editing && <DataForm title={(readOnly?'查看':adding?'新增':'编辑')+schema.noun} fields={schema.fields} categories={categoryChoices(rows,grouped)}
       initial={editing.initial} readOnly={readOnly} notify={notify} close={close} apply={apply} changed={setFormDirty}/>}
   </section>
